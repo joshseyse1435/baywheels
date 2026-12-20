@@ -1,0 +1,318 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Bay Wheels live 3D</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@300;400;600&display=swap" rel="stylesheet">
+<link href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" rel="stylesheet">
+<style>
+:root{--bg:#0a2540;--ink:#eef6ff;--dim:#8fa9c4;--sky:#8fd3ff;--pink:#ff5c8a;--panel:rgba(10,37,64,.84)}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:15px/1.45 "Hanken Grotesk",system-ui,sans-serif;overflow:hidden}
+#map{position:absolute;inset:0}
+.panel{position:absolute;background:var(--panel);backdrop-filter:blur(8px);border-radius:12px;padding:14px 16px}
+#hud{top:16px;left:16px;width:min(350px,calc(100vw - 32px))}
+h1{font-size:34px;font-weight:300;line-height:1.05;margin:0 0 4px}
+#status{color:var(--dim);margin-bottom:12px;font-size:14px}
+#status .dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:#5dff9c;margin-right:6px;animation:p 2s infinite}
+#status.past .dot{background:var(--pink);animation:none}
+@keyframes p{50%{opacity:.3}}
+@media(prefers-reduced-motion:reduce){#status .dot{animation:none}}
+.stats{display:grid;grid-template-columns:1fr 1fr;gap:8px 14px;margin-bottom:12px}
+.stats b{display:block;font-size:24px;font-weight:600;font-variant-numeric:tabular-nums}
+.stats span{color:var(--dim);font-size:13px}
+.ramp{height:10px;border-radius:5px;background:linear-gradient(90deg,#ff2d3d,#ffb02e 45%,#38e07b);margin:4px 0 2px}
+.rl{display:flex;justify-content:space-between;font-size:12px;color:var(--dim)}
+#feed{top:16px;right:16px;width:min(300px,calc(100vw - 32px));max-height:44vh;overflow:auto}
+#feed h2{font-size:15px;font-weight:600;margin:0 0 8px}
+#feed ol{list-style:none;margin:0;padding:0;font-size:13px}
+#feed li{display:grid;grid-template-columns:3.2em 1fr auto;gap:8px;padding:4px 0;border-top:1px solid #1e4568}
+#feed .up{color:var(--sky);font-weight:600}#feed .dn{color:var(--pink);font-weight:600}
+#feed time{color:var(--dim)}
+#bar{left:16px;right:16px;bottom:16px;display:flex;flex-direction:column;gap:10px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+button,select,a.btn{font:inherit;font-size:15px;color:var(--ink);background:#163a5e;border:1px solid #2b5680;border-radius:8px;min-height:40px;padding:0 14px;cursor:pointer;display:inline-flex;align-items:center;text-decoration:none}
+button:hover,select:hover,a.btn:hover{background:#1d4873}
+button:focus-visible,select:focus-visible,canvas:focus-visible{outline:2px solid var(--sky);outline-offset:2px}
+button.on{background:var(--sky);color:var(--bg);border-color:var(--sky)}
+#tl{width:100%;height:64px;display:block;cursor:pointer;touch-action:none}
+.note{font-size:13px;color:var(--dim)}
+@media(max-width:700px){#feed{display:none}h1{font-size:26px}.stats b{font-size:20px}}
+</style>
+</head>
+<body>
+<div id="map"></div>
+<div class="panel" id="hud">
+  <h1>Bay Wheels right now</h1>
+  <div id="status"><span class="dot"></span><span id="statusText">Connecting to the live feed…</span></div>
+  <div class="stats">
+    <div><b id="sBikes">–</b><span>bikes in docks</span></div>
+    <div><b id="sDocks">–</b><span>open docks</span></div>
+    <div><b id="sEmpty">–</b><span>empty stations</span></div>
+    <div><b id="sFull">–</b><span>full stations</span></div>
+  </div>
+  <div class="note">Column height: <span id="mLabel">bikes available</span>. Colour: how full the station is.</div>
+  <div class="ramp"></div>
+  <div class="rl"><span>No bikes</span><span>Half full</span><span>Full</span></div>
+</div>
+<div class="panel" id="feed">
+  <h2>Changes since you opened this</h2>
+  <ol id="feedList"><li><span></span><span class="note">Waiting for the next update…</span><span></span></li></ol>
+</div>
+<div class="panel" id="bar">
+  <div class="row">
+    <select id="metric" aria-label="Column height">
+      <option value="bikes">Height: bikes available</option>
+      <option value="ebikes">Height: e-bikes available</option>
+      <option value="docks">Height: open docks</option>
+    </select>
+    <select id="area" aria-label="Area">
+      <option value="sf">San Francisco</option>
+      <option value="eb">East Bay</option>
+      <option value="sj">San José</option>
+      <option value="all">Whole system</option>
+    </select>
+    <button id="tFree" class="on">Loose e-bikes</button>
+    <button id="tSpin">Orbit</button>
+    <button id="live" class="on">Live</button>
+    <button id="replay">Replay today</button>
+    <a class="btn" href="replay.html">Replay a Friday, 7 am–7 pm</a>
+    <span class="note" id="histNote"></span>
+  </div>
+  <canvas id="tl" tabindex="0" aria-label="Today's history: bikes in docks over time. Click to view a past moment."></canvas>
+</div>
+
+<script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+<script src="https://unpkg.com/deck.gl@9.0.38/dist.min.js"></script>
+<script>
+{
+const $ = id => document.getElementById(id);
+const BASE = 'https://gbfs.lyft.com/gbfs/2.3/bay/en/';
+const VIEWS = {
+  sf: {center: [-122.425, 37.772], zoom: 13, pitch: 58, bearing: -25},
+  eb: {center: [-122.265, 37.835], zoom: 12.6, pitch: 58, bearing: -25},
+  sj: {center: [-121.89, 37.335], zoom: 13.2, pitch: 58, bearing: -25},
+  all: {center: [-122.2, 37.6], zoom: 9.8, pitch: 45, bearing: 0}
+};
+const map = new maplibregl.Map({
+  container: 'map', style: 'https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json',
+  ...VIEWS.sf, antialias: true, attributionControl: {compact: true}
+});
+const overlay = new deck.MapboxOverlay({interleaved: true, layers: []});
+map.addControl(overlay);
+
+let info = new Map();          // station_id -> {name, pos, cap}
+let cur = null;                // {t, s: {id: [bikes, ebikes, docks, disabled]}}
+let prev = null, free = [], pulses = [], feed = [];
+let history = [];              // [{t, s}] snapshots for today
+let viewT = null;              // null = live, else a snapshot time
+let metric = 'bikes', showFree = true, spin = false, replaying = false;
+
+const getJSON = u => fetch(u, {cache: 'no-store'}).then(r => { if (!r.ok) throw new Error(r.status); return r.json(); });
+const fmt = ts => new Date(ts * 1000).toLocaleTimeString([], {hour: 'numeric', minute: '2-digit'});
+
+// red (empty) -> amber -> green (full)
+function color(f) {
+  const stops = [[0, [255, 45, 61]], [0.45, [255, 176, 46]], [1, [56, 224, 123]]];
+  f = Math.max(0, Math.min(1, f));
+  for (let i = 1; i < stops.length; i++) {
+    const [b, cb] = stops[i], [a, ca] = stops[i - 1];
+    if (f <= b) { const u = (f - a) / (b - a); return ca.map((c, k) => Math.round(c + (cb[k] - c) * u)); }
+  }
+  return stops[2][1];
+}
+
+async function loadInfo() {
+  const j = await getJSON(BASE + 'station_information.json');
+  for (const s of j.data.stations) info.set(s.station_id, {name: s.name, pos: [s.lon, s.lat], cap: s.capacity});
+}
+
+async function poll() {
+  try {
+    const [st, fb] = await Promise.all([getJSON(BASE + 'station_status.json'), getJSON(BASE + 'free_bike_status.json')]);
+    free = fb.data.bikes.filter(b => !b.is_disabled).map(b => ({pos: [b.lon, b.lat], r: b.current_range_meters}));
+    const s = {};
+    for (const x of st.data.stations) {
+      if (!x.is_installed) continue;
+      s[x.station_id] = [x.num_bikes_available, x.num_ebikes_available || 0, x.num_docks_available, x.is_renting ? 0 : 1];
+    }
+    const snap = {t: st.last_updated, s};
+    if (!cur || snap.t !== cur.t) {
+      prev = cur; cur = snap;
+      if (!history.length || history[history.length - 1].t < snap.t) history.push(snap);
+      if (prev) diff(prev, cur);
+    }
+    $('statusText').textContent = `Live · updated ${fmt(cur.t)} · refreshes every minute`;
+  } catch (e) {
+    $('statusText').textContent = `Couldn't reach the Lyft feed (${e.message}). Retrying…`;
+  }
+  render(); drawTimeline();
+}
+
+function diff(a, b) {
+  const now = performance.now();
+  for (const id in b.s) {
+    const was = a.s[id]; if (!was) continue;
+    const d = b.s[id][0] - was[0];
+    if (!d || !info.has(id)) continue;
+    pulses.push({pos: info.get(id).pos, up: d > 0, born: now, n: Math.abs(d)});
+    feed.unshift({d, name: info.get(id).name, t: b.t});
+  }
+  feed = feed.slice(0, 60);
+  $('feedList').innerHTML = feed.map(f => `<li><span class="${f.d > 0 ? 'up' : 'dn'}">${f.d > 0 ? '+' : '−'}${Math.abs(f.d)}</span><span></span><time>${fmt(f.t)}</time></li>`).join('');
+  [...$('feedList').children].forEach((li, i) => li.children[1].textContent = feed[i].name);
+}
+
+function shown() {
+  if (viewT == null) return cur;
+  let best = history[0];
+  for (const h of history) { if (h.t <= viewT) best = h; else break; }
+  return best;
+}
+
+function render() {
+  const snap = shown(); if (!snap) return;
+  const rows = [];
+  let bikes = 0, docks = 0, empty = 0, full = 0;
+  for (const id in snap.s) {
+    const st = info.get(id); if (!st) continue;
+    const [b, e, d, off] = snap.s[id];
+    const total = b + d || st.cap || 1;
+    bikes += b; docks += d;
+    if (b === 0) empty++;
+    if (d === 0) full++;
+    rows.push({id, ...st, b, e, d, off, f: b / total, v: metric === 'bikes' ? b : metric === 'ebikes' ? e : d});
+  }
+  $('sBikes').textContent = bikes.toLocaleString();
+  $('sDocks').textContent = docks.toLocaleString();
+  $('sEmpty').textContent = empty;
+  $('sFull').textContent = full;
+  const now = performance.now();
+  pulses = pulses.filter(p => now - p.born < 4000);
+  const layers = [
+    new deck.ColumnLayer({
+      id: 'stations', data: rows, diskResolution: 16, radius: 38, extruded: true, pickable: true,
+      getPosition: d => d.pos, getElevation: d => 8 + d.v * 22,
+      getFillColor: d => d.off ? [110, 120, 135] : color(d.f),
+      material: {ambient: 0.55, diffuse: 0.6, shininess: 24},
+      transitions: {getElevation: 900, getFillColor: 900},
+      updateTriggers: {getElevation: [snap.t, metric], getFillColor: snap.t}
+    })
+  ];
+  if (showFree && viewT == null) layers.push(new deck.ScatterplotLayer({
+    id: 'free', data: free, getPosition: d => d.pos, getRadius: 14, radiusMinPixels: 1.6,
+    getFillColor: [143, 211, 255, 200]
+  }));
+  if (viewT == null) layers.push(new deck.ScatterplotLayer({
+    id: 'pulses', data: pulses, stroked: true, filled: false, lineWidthMinPixels: 2,
+    getPosition: d => d.pos,
+    getRadius: d => 40 + (now - d.born) / 4000 * (120 + d.n * 40),
+    getLineColor: d => [...(d.up ? [143, 211, 255] : [255, 92, 138]), 255 * (1 - (now - d.born) / 4000)],
+    updateTriggers: {getRadius: now, getLineColor: now}
+  }));
+  overlay.setProps({
+    layers,
+    getTooltip: ({object: o}) => o && o.name && {
+      text: `${o.name}\n${o.b} bikes (${o.e} e-bikes) · ${o.d} open docks${o.off ? '\nNot renting right now' : ''}`,
+      style: {background: '#0a2540', color: '#eef6ff', fontFamily: 'Hanken Grotesk, sans-serif', borderRadius: '8px'}
+    }
+  });
+}
+
+// ---- timeline of today's snapshots ----
+const tl = $('tl');
+function totals(h) { let b = 0, e = 0; for (const id in h.s) { b += h.s[id][0]; if (h.s[id][0] === 0) e++; } return [b, e]; }
+let tcache = new WeakMap();
+const tot = h => { if (!tcache.has(h)) tcache.set(h, totals(h)); return tcache.get(h); };
+function dayBounds() {
+  const d = new Date((cur ? cur.t : Date.now() / 1000) * 1000); d.setHours(0, 0, 0, 0);
+  const a = d.getTime() / 1000; return [a, a + 86400];
+}
+function drawTimeline() {
+  const w = tl.clientWidth, h = tl.clientHeight, r = devicePixelRatio || 1;
+  if (tl.width !== w * r) { tl.width = w * r; tl.height = h * r; }
+  const g = tl.getContext('2d'); g.setTransform(r, 0, 0, r, 0, 0); g.clearRect(0, 0, w, h);
+  const [a, z] = dayBounds(), base = h - 18, X = t => (t - a) / (z - a) * w;
+  g.fillStyle = '#8fa9c4'; g.font = '12px Hanken Grotesk, sans-serif'; g.textAlign = 'center';
+  for (const hr of [3, 6, 9, 12, 15, 18, 21]) g.fillText(hr === 12 ? '12 pm' : `${hr % 12} ${hr < 12 ? 'am' : 'pm'}`, X(a + hr * 3600), h - 3);
+  g.textAlign = 'left';
+  if (history.length < 2) {
+    g.fillText(history.length ? 'Building today’s history — one snapshot a minute while this is open or serve.py runs.' : '', 4, 20);
+  } else {
+    const vals = history.map(tot), bmax = Math.max(...vals.map(v => v[0])), bmin = Math.min(...vals.map(v => v[0]));
+    const Y = v => base - 4 - (v - bmin) / Math.max(1, bmax - bmin) * (base - 12);
+    g.strokeStyle = '#8fd3ff'; g.lineWidth = 2; g.beginPath();
+    history.forEach((hh, i) => { const x = X(hh.t), y = Y(vals[i][0]); i ? g.lineTo(x, y) : g.moveTo(x, y); });
+    g.stroke();
+    g.fillStyle = '#8fa9c4';
+    g.fillText(`bikes in docks ${bmin.toLocaleString()}–${bmax.toLocaleString()}`, 4, 12);
+  }
+  const t = viewT ?? (cur && cur.t);
+  if (t) { g.fillStyle = viewT == null ? '#5dff9c' : '#ff5c8a'; g.fillRect(X(t) - 1, 0, 2, base); }
+}
+function setView(t) {
+  if (!history.length) return;
+  const lastT = history[history.length - 1].t;
+  viewT = t >= lastT - 30 ? null : Math.max(history[0].t, t);
+  $('live').classList.toggle('on', viewT == null);
+  $('status').classList.toggle('past', viewT != null);
+  if (viewT != null) $('statusText').textContent = `Viewing ${fmt(shown().t)} · press Live to return`;
+  else if (cur) $('statusText').textContent = `Live · updated ${fmt(cur.t)} · refreshes every minute`;
+  render(); drawTimeline();
+}
+const seek = e => { const b = tl.getBoundingClientRect(), [a, z] = dayBounds(); setView(a + (e.clientX - b.left) / b.width * (z - a)); };
+let dragging = false;
+tl.addEventListener('pointerdown', e => { replaying = false; dragging = true; tl.setPointerCapture(e.pointerId); seek(e); });
+tl.addEventListener('pointermove', e => dragging && seek(e));
+tl.addEventListener('pointerup', () => dragging = false);
+new ResizeObserver(drawTimeline).observe(tl);
+
+async function loadHistory() {
+  try {
+    const [a] = dayBounds();
+    const d = new Date(a * 1000), day = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    const j = await getJSON(`/api/history?date=${day}&step=120`);
+    const old = j.snapshots.filter(s => !history.length || s.t < history[0].t);
+    history = [...old, ...history];
+    $('histNote').textContent = j.snapshots.length ? `${j.snapshots.length} saved snapshots today` : 'Recorder running; history fills in over the day';
+  } catch {
+    $('histNote').textContent = 'History only covers time this page is open (start serve.py to record all day)';
+  }
+  drawTimeline();
+}
+
+$('metric').onchange = e => { metric = e.target.value; $('mLabel').textContent = e.target.selectedOptions[0].text.replace('Height: ', ''); render(); };
+$('area').onchange = e => map.flyTo({...VIEWS[e.target.value], duration: 2000});
+$('tFree').onclick = () => { showFree = !showFree; $('tFree').classList.toggle('on', showFree); render(); };
+$('tSpin').onclick = () => { spin = !spin; $('tSpin').classList.toggle('on', spin); };
+$('live').onclick = () => { replaying = false; setView(Infinity); };
+$('replay').onclick = () => {
+  if (history.length < 2) { $('histNote').textContent = 'Not enough history yet to replay'; return; }
+  replaying = true; setView(history[0].t);
+};
+
+let last = performance.now();
+function tick(now) {
+  const dt = (now - last) / 1000; last = now;
+  if (spin && !matchMedia('(prefers-reduced-motion: reduce)').matches) map.setBearing(map.getBearing() + dt * 4);
+  if (replaying) {
+    const span = history[history.length - 1].t - history[0].t;
+    const nt = (viewT ?? history[0].t) + dt * Math.max(60, span / 30); // whole day in ~30 s
+    if (nt >= history[history.length - 1].t) { replaying = false; setView(Infinity); } else setView(nt);
+  } else if (pulses.length) render();
+  requestAnimationFrame(tick);
+}
+
+map.on('load', async () => {
+  await loadInfo();
+  await poll();
+  await loadHistory();
+  setInterval(poll, 60000);
+  requestAnimationFrame(tick);
+});
+}
+</script>
+</body>
+</html>

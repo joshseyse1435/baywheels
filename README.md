@@ -1,0 +1,36 @@
+# Bay Wheels
+
+Visualizations of Lyft's Bay Wheels bike share, from its public data.
+
+    python3 serve.py      # then open http://127.0.0.1:8765
+
+| Page | What it shows |
+|---|---|
+| `timelapse.html` | A full day of real trips animated, with stations rising as they gain or lose bikes. "Record video" saves an MP4/WebM (in Chrome). |
+| `live.html` | Live 3D map: column height = bikes, red empty → green full. Refreshes every minute. |
+| `replay.html` | Friday Nov 6, 2026, 7 am–7 pm: estimated bike level at every station through the day. |
+
+`serve.py` serves the pages and records a station snapshot every minute to `data/live/YYYY-MM-DD.jsonl`
+(git-ignored), which `live.html` uses for "Replay today".
+
+## Data sources (no API key needed)
+
+- **Live (GBFS):** https://gbfs.lyft.com/gbfs/2.3/bay/gbfs.json — station info, station status, loose e-bikes.
+  No history; bike IDs rotate after each ride, so single bikes can't be followed.
+- **Trips:** https://s3.amazonaws.com/baywheels-data/ — one file per month, published about a week after it ends.
+  Start/end time, station, coordinates, bike type, member or casual. No bike IDs.
+- **Weather:** Open-Meteo archive (central SF), used in `daily_trends.py`.
+
+## Scripts
+
+Download a month from the trips bucket and unzip it, then:
+
+- `scripts/extract_trips.py <month.csv> <YYYY-MM-DD>...` → `data/trips-*.json` for the time-lapse
+- `scripts/build_replay.py data <station_information.json> <month.csv>` → `data/replay-*.json` (day set in the script)
+- `scripts/daily_trends.py <month.csv>...` → `data/daily.json` (rides per day + weather)
+
+## Notes
+
+- The replay's station levels are estimated: Lyft publishes rides, not past dock counts. Each station starts
+  as close to half full as that day's rides allow; rebalancing-van moves aren't in the data.
+- Dockless trip coordinates are published rounded to ~1 km; the time-lapse spreads them within that cell.

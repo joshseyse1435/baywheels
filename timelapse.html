@@ -1,0 +1,305 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Bay Wheels day flow</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@300;400;600&display=swap" rel="stylesheet">
+<link href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" rel="stylesheet">
+<style>
+:root{--bg:#0a2540;--ink:#eef6ff;--dim:#8fa9c4;--sky:#8fd3ff;--pink:#ff5c8a;--gain:#7cffb2;--loss:#ff8a3d;--panel:rgba(10,37,64,.82)}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:15px/1.45 "Hanken Grotesk",system-ui,sans-serif;overflow:hidden}
+#map{position:absolute;inset:0}
+.panel{position:absolute;background:var(--panel);backdrop-filter:blur(8px);border-radius:12px;padding:14px 16px}
+#hud{top:16px;left:16px;width:min(340px,calc(100vw - 32px))}
+#clock{font-size:52px;font-weight:300;line-height:1.05;font-variant-numeric:tabular-nums}
+#date{color:var(--dim);margin-bottom:10px}
+.stats{display:grid;grid-template-columns:1fr 1fr;gap:8px 14px;margin-bottom:12px}
+.stats b{display:block;font-size:24px;font-weight:600;font-variant-numeric:tabular-nums}
+.stats span{color:var(--dim);font-size:13px}
+.key{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:13px;color:var(--dim)}
+.key i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;vertical-align:-1px}
+#bar{left:16px;right:16px;bottom:16px;display:flex;flex-direction:column;gap:10px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+button,select{font:inherit;font-size:15px;color:var(--ink);background:#163a5e;border:1px solid #2b5680;border-radius:8px;min-height:40px;padding:0 14px;cursor:pointer}
+button:hover,select:hover{background:#1d4873}
+button:focus-visible,select:focus-visible,canvas:focus-visible{outline:2px solid var(--sky);outline-offset:2px}
+button.on{background:var(--sky);color:var(--bg);border-color:var(--sky)}
+#rec.live{background:var(--pink);border-color:var(--pink);color:#fff}
+#tl{width:100%;height:70px;display:block;cursor:pointer;touch-action:none}
+#msg{position:absolute;inset:0;display:grid;place-items:center;font-size:18px;color:var(--dim);pointer-events:none}
+.note{font-size:13px;color:var(--dim)}
+@media(max-width:600px){#clock{font-size:40px}.stats b{font-size:20px}#hud{padding:10px 12px}}
+</style>
+</head>
+<body>
+<div id="map"></div>
+<div id="msg">Loading trips…</div>
+<div class="panel" id="hud">
+  <div id="clock">4:00 am</div>
+  <div id="date"></div>
+  <div class="stats">
+    <div><b id="sActive">0</b><span>bikes riding now</span></div>
+    <div><b id="sDone">0</b><span>rides finished so far</span></div>
+  </div>
+  <div class="key">
+    <span><i style="background:var(--sky)"></i>E-bike ride</span>
+    <span><i style="background:var(--pink)"></i>Classic bike ride</span>
+    <span><i style="background:var(--gain)"></i>Station gaining bikes</span>
+    <span><i style="background:var(--loss)"></i>Station losing bikes</span>
+  </div>
+</div>
+<div class="panel" id="bar">
+  <div class="row">
+    <button id="play">Pause</button>
+    <select id="speed" aria-label="Playback speed">
+      <option value="120">2 min / sec</option>
+      <option value="300">5 min / sec</option>
+      <option value="600" selected>10 min / sec</option>
+      <option value="1200">20 min / sec</option>
+    </select>
+    <select id="day" aria-label="Day">
+      <option value="2026-11-04">Wed, Nov 4 2026</option>
+      <option value="2026-11-10">Tue, Nov 10 2026</option>
+      <option value="2026-11-07">Sat, Nov 7 2026</option>
+    </select>
+    <button id="tTrips" class="on">Rides</button>
+    <button id="tFlow" class="on">Station flow</button>
+    <select id="area" aria-label="Area">
+      <option value="sf">San Francisco</option>
+      <option value="eb">East Bay</option>
+      <option value="sj">San José</option>
+      <option value="all">Whole system</option>
+    </select>
+    <button id="rec">Record video</button>
+    <span class="note" id="recNote"></span>
+  </div>
+  <canvas id="tl" tabindex="0" aria-label="Day timeline: rides in progress. Click to jump to a time."></canvas>
+  <div class="note">Real trips from Lyft's public Bay Wheels trip data. Paths are drawn as gentle arcs between start and end, not the streets ridden. Dockless start and end points are only published to about 1 km, so they're spread inside that area.</div>
+</div>
+
+<script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+<script src="https://unpkg.com/deck.gl@9.0.38/dist.min.js"></script>
+<script>
+{
+const $ = id => document.getElementById(id);
+const VIEWS = {
+  sf: {center: [-122.425, 37.772], zoom: 12.4, pitch: 50, bearing: -20},
+  eb: {center: [-122.265, 37.835], zoom: 12.2, pitch: 50, bearing: -20},
+  sj: {center: [-121.89, 37.335], zoom: 12.8, pitch: 50, bearing: -20},
+  all: {center: [-122.2, 37.6], zoom: 9.6, pitch: 35, bearing: 0}
+};
+const SKY = [143, 211, 255], PINK = [255, 92, 138], GAIN = [124, 255, 178], LOSS = [255, 138, 61];
+const START = 4 * 3600, END = 26 * 3600, TRAIL = 420;
+
+const map = new maplibregl.Map({
+  container: 'map',
+  style: 'https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json',
+  ...VIEWS.sf, antialias: true, preserveDrawingBuffer: true, attributionControl: {compact: true}
+});
+const overlay = new deck.MapboxOverlay({interleaved: true, layers: []});
+map.addControl(overlay);
+
+let D = null, t = START, playing = true, speed = 600, showTrips = true, showFlow = true;
+let starts = [], ends = [], stationNet = [], hist = [];
+
+function arc(a, b) {
+  // quadratic bezier with a sideways bow proportional to length
+  const mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2;
+  const dx = b[0] - a[0], dy = b[1] - a[1];
+  const c = [mx - dy * 0.18, my + dx * 0.18];
+  return u => {
+    const v = 1 - u;
+    return [v * v * a[0] + 2 * v * u * c[0] + u * u * b[0], v * v * a[1] + 2 * v * u * c[1] + u * u * b[1]];
+  };
+}
+
+async function load(day) {
+  $('msg').style.display = 'grid';
+  $('msg').textContent = 'Loading trips…';
+  const res = await fetch(`data/trips-${day}.json`);
+  const reader = res.body.getReader(); let got = 0; const chunks = [];
+  for (;;) {
+    const {done, value} = await reader.read();
+    if (done) break;
+    chunks.push(value); got += value.length;
+    $('msg').textContent = `Loading trips… ${(got / 1e6).toFixed(1)} MB`;
+  }
+  const raw = JSON.parse(new TextDecoder().decode(await new Blob(chunks).arrayBuffer()));
+  const trips = raw.trips.map(r => {
+    const a = [r[3] / 1e5, r[2] / 1e5], b = [r[5] / 1e5, r[4] / 1e5], f = arc(a, b);
+    const n = 8, path = [], ts = [];
+    for (let i = 0; i <= n; i++) { path.push(f(i / n)); ts.push(r[0] + (r[1] - r[0]) * i / n); }
+    return {s: r[0], e: r[1], f, path, ts, c: r[6] ? SKY : PINK, si: r[7], ei: r[8]};
+  });
+  D = {date: raw.date, stations: raw.stations.map(s => ({name: s[0], pos: [s[2], s[1]]})), trips};
+  starts = trips.map(x => x.s);
+  ends = trips.map(x => x.e).sort((a, b) => a - b);
+  // rides in progress per 5 minutes
+  hist = new Array((END - START) / 300).fill(0);
+  for (const x of trips) {
+    for (let k = Math.max(0, Math.floor((x.s - START) / 300)); k < hist.length && START + k * 300 < x.e; k++) hist[k]++;
+  }
+  // per-station event list for cumulative net change
+  stationNet = D.stations.map(() => []);
+  for (const x of trips) {
+    if (x.si >= 0) stationNet[x.si].push([x.s, -1]);
+    if (x.ei >= 0) stationNet[x.ei].push([x.e, 1]);
+  }
+  stationNet.forEach(l => l.sort((a, b) => a[0] - b[0]));
+  const dt = new Date(raw.date + 'T12:00:00');
+  $('date').textContent = dt.toLocaleDateString(undefined, {weekday: 'long', month: 'long', day: 'numeric', year: 'numeric'}) + ` · ${trips.length.toLocaleString()} rides`;
+  $('msg').style.display = 'none';
+  t = START;
+  drawTimeline();
+}
+
+const lowerBound = (arr, v) => { let lo = 0, hi = arr.length; while (lo < hi) { const m = (lo + hi) >> 1; if (arr[m] < v) lo = m + 1; else hi = m; } return lo; };
+
+function netAt(time) {
+  return stationNet.map(l => { let n = 0; for (const [ts, d] of l) { if (ts > time) break; n += d; } return n; });
+}
+
+function fmt(sec) {
+  const h = Math.floor(sec / 3600) % 24, m = Math.floor(sec % 3600 / 60);
+  return `${(h % 12) || 12}:${String(m).padStart(2, '0')} ${h < 12 ? 'am' : 'pm'}`;
+}
+
+function frame() {
+  if (!D) return;
+  const hi = lowerBound(starts, t), lo = lowerBound(starts, t - 3 * 3600);
+  const heads = [];
+  for (let i = lo; i < hi; i++) { const x = D.trips[i]; if (x.e > t) heads.push(x); }
+  const layers = [];
+  const net = showFlow ? netAt(t) : null;
+  layers.push(new deck.ScatterplotLayer({
+    id: 'stations', data: D.stations, getPosition: d => d.pos, getRadius: 22, radiusMinPixels: 1.5,
+    getFillColor: [143, 169, 196, 90]
+  }));
+  if (showFlow) {
+    const rows = D.stations.map((s, i) => ({pos: s.pos, n: net[i], name: s.name})).filter(r => r.n !== 0);
+    layers.push(new deck.ColumnLayer({
+      id: 'flow', data: rows, diskResolution: 12, radius: 55, extruded: true, pickable: true,
+      getPosition: d => d.pos, getElevation: d => Math.abs(d.n) * 35,
+      getFillColor: d => d.n > 0 ? [...GAIN, 200] : [...LOSS, 200],
+      updateTriggers: {getElevation: t, getFillColor: t}
+    }));
+  }
+  if (showTrips) {
+    layers.push(new deck.TripsLayer({
+      id: 'trails', data: D.trips, getPath: d => d.path, getTimestamps: d => d.ts, getColor: d => d.c,
+      widthMinPixels: 2, jointRounded: true, capRounded: true, fadeTrail: true, trailLength: TRAIL, currentTime: t
+    }));
+    layers.push(new deck.ScatterplotLayer({
+      id: 'heads', data: heads, getPosition: d => d.f((t - d.s) / (d.e - d.s)), getFillColor: d => d.c,
+      getRadius: 30, radiusMinPixels: 2.2, radiusMaxPixels: 6, updateTriggers: {getPosition: t}
+    }));
+  }
+  overlay.setProps({layers, getTooltip: ({object}) => object && object.name && `${object.name}\n${object.n > 0 ? '+' : ''}${object.n} bikes since 4 am`});
+  $('clock').textContent = fmt(t);
+  $('sActive').textContent = heads.length.toLocaleString();
+  $('sDone').textContent = lowerBound(ends, t).toLocaleString();
+  drawTimeline();
+}
+
+const tl = $('tl');
+function drawTimeline() {
+  const w = tl.clientWidth, h = tl.clientHeight, r = devicePixelRatio || 1;
+  if (tl.width !== w * r) { tl.width = w * r; tl.height = h * r; }
+  const g = tl.getContext('2d'); g.setTransform(r, 0, 0, r, 0, 0); g.clearRect(0, 0, w, h);
+  if (!hist.length) return;
+  const max = Math.max(...hist), bw = w / hist.length, top = 4, base = h - 18;
+  hist.forEach((v, i) => {
+    const past = START + i * 300 <= t;
+    g.fillStyle = past ? '#8fd3ff' : '#2b5680';
+    const bh = (v / max) * (base - top);
+    g.fillRect(i * bw, base - bh, Math.max(1, bw - 0.5), bh);
+  });
+  g.fillStyle = '#8fa9c4'; g.font = '12px Hanken Grotesk, sans-serif'; g.textAlign = 'center';
+  for (const hr of [6, 9, 12, 15, 18, 21, 24]) {
+    const x = (hr * 3600 - START) / (END - START) * w;
+    g.fillText(hr === 24 ? '12 am' : hr === 12 ? '12 pm' : `${hr % 12} ${hr < 12 ? 'am' : 'pm'}`, x, h - 3);
+  }
+  const px = (t - START) / (END - START) * w;
+  g.fillStyle = '#ff5c8a'; g.fillRect(px - 1, 0, 2, base);
+}
+const seek = e => { const b = tl.getBoundingClientRect(); t = START + Math.min(1, Math.max(0, (e.clientX - b.left) / b.width)) * (END - START); frame(); };
+let dragging = false;
+tl.addEventListener('pointerdown', e => { dragging = true; tl.setPointerCapture(e.pointerId); seek(e); });
+tl.addEventListener('pointermove', e => dragging && seek(e));
+tl.addEventListener('pointerup', () => dragging = false);
+tl.addEventListener('keydown', e => {
+  if (e.key === 'ArrowRight') { t = Math.min(END, t + 900); frame(); }
+  if (e.key === 'ArrowLeft') { t = Math.max(START, t - 900); frame(); }
+});
+new ResizeObserver(drawTimeline).observe(tl);
+
+let last = performance.now();
+function loop(now) {
+  const dt = Math.min(0.1, (now - last) / 1000); last = now;
+  if (playing && D) {
+    t += dt * speed;
+    if (t >= END) { t = END; if (recorder) stopRec(); else t = START; }
+  }
+  frame();
+  requestAnimationFrame(loop);
+}
+
+$('play').onclick = () => { playing = !playing; $('play').textContent = playing ? 'Pause' : 'Play'; };
+$('speed').onchange = e => speed = +e.target.value;
+$('day').onchange = e => load(e.target.value);
+$('area').onchange = e => map.flyTo({...VIEWS[e.target.value], duration: 2000});
+$('tTrips').onclick = () => { showTrips = !showTrips; $('tTrips').classList.toggle('on', showTrips); };
+$('tFlow').onclick = () => { showFlow = !showFlow; $('tFlow').classList.toggle('on', showFlow); };
+addEventListener('keydown', e => { if (e.code === 'Space' && e.target.tagName !== 'BUTTON' && e.target.tagName !== 'SELECT') { e.preventDefault(); $('play').click(); } });
+
+// --- video recording: map canvas + clock burned in, saved as WebM ---
+let recorder = null, chunks = [], comp = null, compRaf = 0;
+function startRec() {
+  const src = map.getCanvas();
+  comp = document.createElement('canvas'); comp.width = src.width; comp.height = src.height;
+  const g = comp.getContext('2d'), s = src.width / src.clientWidth;
+  const paint = () => {
+    g.drawImage(src, 0, 0);
+    g.fillStyle = 'rgba(10,37,64,.75)'; g.fillRect(24 * s, 24 * s, 300 * s, 112 * s);
+    g.fillStyle = '#eef6ff'; g.font = `300 ${48 * s}px Hanken Grotesk, sans-serif`; g.fillText(fmt(t), 40 * s, 80 * s);
+    g.fillStyle = '#8fa9c4'; g.font = `${15 * s}px Hanken Grotesk, sans-serif`;
+    g.fillText(`Bay Wheels · ${$('day').selectedOptions[0].text}`, 40 * s, 106 * s);
+    g.fillText(`${$('sActive').textContent} bikes riding`, 40 * s, 126 * s);
+    compRaf = requestAnimationFrame(paint);
+  };
+  paint();
+  const type = ['video/mp4;codecs=avc1', 'video/webm;codecs=vp9', 'video/webm'].find(x => MediaRecorder.isTypeSupported(x));
+  recorder = new MediaRecorder(comp.captureStream(30), {mimeType: type, videoBitsPerSecond: 12e6});
+  chunks = [];
+  recorder.ondataavailable = e => e.data.size && chunks.push(e.data);
+  recorder.onstop = () => {
+    cancelAnimationFrame(compRaf);
+    const blob = new Blob(chunks, {type: recorder.mimeType});
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `baywheels-${$('day').value}.${recorder.mimeType.includes('mp4') ? 'mp4' : 'webm'}`;
+    a.click();
+    $('recNote').textContent = `Saved ${(blob.size / 1e6).toFixed(1)} MB video`;
+    recorder = null;
+    $('rec').textContent = 'Record video'; $('rec').classList.remove('live');
+  };
+  recorder.start(1000);
+  $('rec').textContent = 'Stop recording'; $('rec').classList.add('live');
+  $('recNote').textContent = 'Recording until the end of the day…';
+  playing = true; $('play').textContent = 'Pause';
+}
+function stopRec() { if (recorder && recorder.state !== 'inactive') recorder.stop(); }
+$('rec').onclick = () => {
+  if (recorder) return stopRec();
+  if (t > END - 600) t = START;
+  startRec();
+};
+
+map.on('load', () => { load($('day').value).then(() => requestAnimationFrame(loop)); });
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,7 @@
+# live snapshots from serve.py grow ~20 MB/day; keep them local
+data/live/
+# raw monthly trip files from Lyft (large); re-download from s3
+*.zip
+*tripdata.csv
+__pycache__/
+.DS_Store
