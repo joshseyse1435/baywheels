@@ -7,6 +7,7 @@ Visualizations of Lyft's Bay Wheels bike share, from its public data.
 | Page | What it shows |
 |---|---|
 | `timelapse.html` | A full day of real trips animated, with stations rising as they gain or lose bikes. "Record video" saves an MP4/WebM (in Chrome). |
+| `wake.html` | Enter your address: 3 nearest stations, bikes now, and when the last bike is usually taken on a weekday morning. |
 | `live.html` | Live 3D map: column height = bikes, red empty → green full. Refreshes every minute. |
 | `replay.html` | Friday Nov 6, 2026, 7 am–7 pm: estimated bike level at every station through the day. |
 
@@ -20,6 +21,7 @@ Visualizations of Lyft's Bay Wheels bike share, from its public data.
 - **Trips:** https://s3.amazonaws.com/baywheels-data/ — one file per month, published about a week after it ends.
   Start/end time, station, coordinates, bike type, member or casual. No bike IDs.
 - **Weather:** Open-Meteo archive (central SF), used in `daily_trends.py`.
+- **Address search:** OpenStreetMap Nominatim, called from the browser in `wake.html`.
 
 ## Scripts
 
@@ -28,6 +30,7 @@ Download a month from the trips bucket and unzip it, then:
 - `scripts/extract_trips.py <month.csv> <YYYY-MM-DD>...` → `data/trips-*.json` for the time-lapse
 - `scripts/build_replay.py data <station_information.json> <month.csv>` → `data/replay-*.json` (day set in the script)
 - `scripts/daily_trends.py <month.csv>...` → `data/daily.json` (rides per day + weather)
+- `scripts/build_morning.py data/daily.json <month.csv>...` → `data/morning.json` (typical weekday-morning drain per station, for wake.html)
 
 ## Notes
 
