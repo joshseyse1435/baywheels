@@ -2,7 +2,7 @@
 
     python3 scripts/build_morning.py data/daily.json 202610-baywheels-tripdata.csv 202611-baywheels-tripdata.csv
 
-For every station and every normal weekday (no rain >= 2 mm, not a holiday), counts net bikes taken
+For every station and every normal weekday the station was open (any ride that day; no rain >= 2 mm, not a holiday), counts net bikes taken
 (departures minus arrivals) from 5:00 am, in 5-minute steps up to 11:00 am. Writes
 data/morning.json with the 25th/50th/75th percentile curves per station, keyed by the station's
 short_name (the id used in trip files and in GBFS station_information).
@@ -26,6 +26,7 @@ def secs(s):
 
 net = collections.defaultdict(lambda: collections.defaultdict(lambda: [0] * BINS))  # station -> day -> per-bin delta
 names = {}
+active = collections.defaultdict(set)  # station -> days it had any ride (skip days it didn't exist or was closed)
 dayset = set(days)
 for f in files:
     for r in csv.DictReader(open(f)):
@@ -33,6 +34,7 @@ for f in files:
                                   (r["end_station_id"], r["ended_at"], -1, r["end_station_name"])):
             if not key or ts[:10] not in dayset:
                 continue
+            active[key].add(ts[:10])
             t = secs(ts)
             if A <= t < B:
                 net[key][ts[:10]][(t - A) // STEP + 1] += sign
@@ -49,13 +51,16 @@ def pct(vals, p):
 stations = {}
 for key, per_day in net.items():
     curves = []
-    for d in days:
+    used = [d for d in days if d in active[key]]
+    if len(used) < 5:
+        continue  # too little history to say anything
+    for d in used:
         c, run = [], 0
         for x in per_day.get(d, [0] * BINS):
             run += x
             c.append(run)
         curves.append(c)
-    stations[key] = {"name": names[key],
+    stations[key] = {"name": names[key], "days": len(used),
                      "p25": [round(pct([c[i] for c in curves], .25), 1) for i in range(BINS)],
                      "p50": [round(pct([c[i] for c in curves], .50), 1) for i in range(BINS)],
                      "p75": [round(pct([c[i] for c in curves], .75), 1) for i in range(BINS)]}

@@ -60,7 +60,7 @@ summary{cursor:pointer;color:var(--ink)}
   </div>
   <details>
     <summary>How the times are worked out</summary>
-    <p>Lyft doesn't publish past dock counts, only rides. So for each station I took 29 normal weekdays in October and November 2026 (no rain, no holidays) and counted, from 5 am, how many bikes were taken minus how many were returned. The last bike is "usually gone" when that typical count reaches the number of bikes at the station right now. "Busy mornings" uses the busiest quarter of those days.</p>
+    <p>Lyft doesn't publish past dock counts, only rides. So for each station I took the normal weekdays in October and November 2026 (no rain, no holidays, and only days the station was open: up to 29) and counted, from 5 am, how many bikes were taken minus how many were returned. The last bike is "usually gone" when that typical count reaches the number of bikes at the station right now. "Busy mornings" uses the busiest quarter of those days.</p>
     <p>It assumes tonight's bikes are still there at 5 am. Lyft's vans sometimes restock overnight or mid-morning, which can make things better than shown. Once serve.py has recorded a few weeks of real mornings, these can switch to measured times.</p>
   </details>
 </main>
@@ -147,7 +147,7 @@ function render(updated, fit = true) {
     else if (s.t50 == null) { line = `Usually lasts past 11 am <small>· busy mornings gone by ${fmt(s.t75)}</small>`; tag = '<span class="tag ok">usually fine</span>'; }
     else { line = `Last bike usually gone by ${fmt(s.t50)}${s.t75 != null && s.t75 < s.t50 ? ` <small>· busy mornings ${fmt(s.t75)}</small>` : ''}`; tag = s.t50 < 8 * 3600 ? '<span class="tag warn">goes early</span>' : ''; }
     return `<div class="st"><h3>${esc(s.name)}${tag}</h3>
-      <div class="meta">${s.walk} min walk · ${plural(s.bikes, 'bike')} now (${plural(s.ebikes, 'e-bike')}) · ${s.cap} docks</div>
+      <div class="meta">${s.walk} min walk · ${plural(s.bikes, 'bike')} now (${plural(s.ebikes, 'e-bike')}) · ${s.cap} docks${s.curve ? ` · based on ${s.curve.days} weekdays` : ''}</div>
       <div class="big">${line}</div>${s.curve && s.bikes > 0 ? chart(s) : ''}</div>`;
   }).join('') + `<p class="note">Live counts updated ${new Date(updated * 1000).toLocaleTimeString([], {hour: 'numeric', minute: '2-digit'})}. Blue line: typical bikes taken since 5 am (shaded: light to busy mornings).</p>`;
 
