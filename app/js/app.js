@@ -1,4 +1,4 @@
-import {$, esc, num, plural, clock, metres, walkMin, at, sfNow, DAYS, NEEDS, OPC} from './util.js';
+import {$, esc, num, plural, clock, metres, walkMin, at, sfNow, DAYS, NEEDS, AMOUNTS, OPC} from './util.js';
 import {dayCurve} from './charts.js';
 import {hoodFinder, liveScooters, same, miles, level, total, frame, scootLog, useHoods} from './scooters.js';
 import {docksAt, docksOn, dockLog} from './docks.js';
@@ -27,7 +27,7 @@ hoods.features.forEach((f, i) => { H[i].i = i; H[i].c = f.properties.c; });
 
 const hoodOf = hoodFinder(hoods.features); useHoods(hoodOf);
 let scoots = null, scootAt = 0, scootFail = false;
-const st = {mode: 'bike', minMiles: 0, scoot: null, live: true, date: null, ...sfNow(), need: null, reports: false, what: 'complaints', op: 'Lime', sel: null, hood: null, trip: null, pin: null, playing: false};
+const st = {mode: 'bike', minMiles: 0, scoot: null, live: true, date: null, ...sfNow(), need: {}, reports: false, what: 'complaints', op: 'Lime', sel: null, hood: null, trip: null, pin: null, playing: false};
 const scootMode = () => st.mode === 'scoot';
 const bikeMode = () => st.mode === 'bike';
 const HASH = {bike: '', scoot: '#scooters', trip: '#trip'};
@@ -146,7 +146,8 @@ function state(s) {
   return {k: sum < .3 ? 'off' : bal > .15 ? 'in' : bal < -.15 ? 'out' : 'even', h: 10 + sum * 16, r: sum < .3 ? 11 : 17};
 }
 // Does a station have what the chosen filter asks for?
-const meets = s => { if (!st.need || !st.live) return true; const v = live?.get(s.uuid), n = NEEDS[st.need]; return !!v?.on && n[3](v) >= n[4]; };
+const needs = () => Object.keys(NEEDS).filter(k => st.need[k]);   // st.need: {ebikes: 2, docks: 4} means at least that many of each
+const meets = s => { const ks = needs(); if (!ks.length || !st.live) return true; const v = live?.get(s.uuid); return !!v?.on && ks.every(k => NEEDS[k][2](v) >= st.need[k]); };
 let lastPaint = 0, shown = [];
 function paint() {
   if (!ready) return;
@@ -165,7 +166,7 @@ function paint() {
   } else {
     cols = S.map(s => { const v = state(s), sel = st.sel === s.i, on = sel || meets(s); return {key: s.i, s: s.i, pos: s.pos, h: on ? v.h : 6, r: sel ? 24 : on ? v.r : 11, c: sel ? '#ffffff' : on ? COL[v.k] : '#33595c'}; });
     names = S.filter(meets).map(s => pt(s.pos, {name: s.name}));
-    if (st.live && (!st.need || st.need === 'ebikes')) cols.push(...loose.map(p => ({key: p.join(), pos: p, dumb: true, h: 12, r: 5, c: '#8fb0ad'})));
+    if (st.live && needs().every(k => k === 'ebikes' && st.need[k] === 1)) cols.push(...loose.map(p => ({key: p.join(), pos: p, dumb: true, h: 12, r: 5, c: '#8fb0ad'})));
   }
   scene.columns(cols); map.getSource('stations').setData(fc(names)); map.getSource('scoots').setData(fc(lights));
   const rows = st.reports && city[st.what].hoods, max = rows && Math.max(...rows.map(r => r[st.op])) || 1, on = ['boolean', ['feature-state', 'on'], false];
@@ -244,12 +245,12 @@ function panel() {
     if (!live) h = `<p class="lead">${liveFail ? 'The live feed isn’t answering. Trying again every minute. Typical days still work below.' : 'Counting bikes…'}</p>`;
     else {
       const on = S.filter(s => live.get(s.uuid)?.on), b = on.reduce((n, s) => n + live.get(s.uuid).b, 0), empty = on.filter(s => !live.get(s.uuid).b);
-      const pick = on.filter(meets), need = NEEDS[st.need], amount = need ? s => need[3](live.get(s.uuid)) : s => live.get(s.uuid).b;
+      const pick = on.filter(meets), ks = needs(), need = NEEDS[ks[0]], amount = need ? s => need[2](live.get(s.uuid)) : s => live.get(s.uuid).b;
       const V = s => live.get(s.uuid), from = st.pin;
       const good = pick.filter(s => amount(s) > (from || need ? 0 : 3)).sort((x, y) => from ? metres(st.pin, x.pos) - metres(st.pin, y.pos) : amount(y) - amount(x)).slice(0, 5);
       const dry = need ? [] : pick.filter(s => !V(s).b).sort((x, y) => y.perday - x.perday).slice(0, 5);
       h = `<p class="lead">${num(b)} bikes are docked in San Francisco right now, and ${num(loose.length)} more are parked on the street. ${plural(empty.length, 'station')} ${empty.length === 1 ? 'is' : 'are'} empty.</p>
-        ${need ? `<p class="note">${plural(pick.length, 'station')} match “${need[0]}”.</p>` : ''}<h3>${from ? (need ? 'Closest matches to you' : 'Closest bikes to you') : need ? need[5] : 'Plenty of bikes'}</h3><ul class="list">${good.map(s => go('s=' + s.id, s.name, from ? `${walkMin(metres(st.pin, s.pos))} min walk` : H[s.hood].name, amount(s), COL[amount(s) > 3 ? 'ok' : 'low'])).join('')}</ul>
+        ${need ? `<p class="note">${pick.length ? `${plural(pick.length, 'station')} ${pick.length === 1 ? 'has' : 'have'}` : 'No station has'} ${ks.map(atLeast).join(', ')} right now.${pick.length ? '' : ' Try a lower number.'}</p>` : ''}${good.length ? `<h3>${from ? (need ? 'Closest matches to you' : 'Closest bikes to you') : ks.length > 1 ? 'Best matches' : need ? need[3] : 'Plenty of bikes'}</h3><ul class="list">${good.map(s => go('s=' + s.id, s.name, from ? `${walkMin(metres(st.pin, s.pos))} min walk` : ks.length > 1 ? ks.map(k => plural(NEEDS[k][2](V(s)), NEEDS[k][0])).join(', ') : H[s.hood].name, amount(s), COL[amount(s) > 3 ? 'ok' : 'low'])).join('')}</ul>` : ''}
         ${dry.length ? `<h3>Popular but empty</h3><ul class="list">${dry.map(s => go('s=' + s.id, s.name, H[s.hood].name, 0, COL.empty)).join('')}</ul>` : ''}
         <p class="note">${liveFail ? 'Live feed interrupted. Showing' : 'Counts from'} ${new Date(liveAt * 1000).toLocaleTimeString('en-US', {hour: 'numeric', minute: '2-digit', timeZone: 'America/Los_Angeles'})}.</p><p><a href="#story">Watch the city’s day in one minute</a></p>`;
     }
@@ -267,7 +268,7 @@ function panel() {
       <h3>Emptying out</h3><ul class="list">${net.filter(x => x[1] < -least).slice(-5).reverse().map(row).join('')}</ul>
       <p class="note">Bikes gained or lost per hour${st.date ? '' : ', on average, September to November 2026'}.</p>` : real ? '<p class="note">These are recorded counts. Rides for this month aren’t published yet, so no riders are shown.</p>' : '');
   }
-  $('now').innerHTML = h; drawMine();
+  $('now').innerHTML = h; drawMine(); marks();
 }
 const since = t => new Date(t * 1000).toLocaleTimeString('en-US', {hour: 'numeric', minute: '2-digit', timeZone: 'America/Los_Angeles'});
 let listed = [];
@@ -460,7 +461,7 @@ function ribbon() {
   document.querySelectorAll('#days [data-d]').forEach(b => b.setAttribute('aria-pressed', !st.date && b.dataset.d === (st.live ? 'live' : String(st.day))));
   skyline();
 }
-function setTime(min, day = st.day) { st.live = false; st.need = null; marks(); st.min = min; st.day = day; if (st.reports) toggleReports(false); if (scootMode()) st.scoot = null; else loadDay(); refresh(); recall(); }
+function setTime(min, day = st.day) { st.live = false; st.need = {}; marks(); st.min = min; st.day = day; if (st.reports) toggleReports(false); if (scootMode()) st.scoot = null; else loadDay(); refresh(); recall(); }
 function setLive() { stop(); st.date = null; if (st.reports) toggleReports(false); st.live = true; Object.assign(st, sfNow()); refresh(); }
 function refresh() { ribbon(); panel(); legend(); card(); paint(); }
 $('slider').oninput = e => { st.scoot = null; const p = st.playing; setTime(+e.target.value); st.playing = p; };
@@ -534,18 +535,28 @@ $('play').onclick = () => {
 };
 
 // ---------- filters, legend ----------
-const drawFilters = () => $('filters').innerHTML = st.mode === 'trip' ? '' : !scootMode() ? Object.entries(NEEDS).map(([k, v]) => `<button data-k="${k}" aria-pressed="false" title="${v[1]}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${v[2]}"/></svg>${v[0]}</button>`).join('')
+const atLeast = k => `${st.need[k]}+ ${NEEDS[k][0]}${st.need[k] === 1 ? '' : 's'}`;
+const drawFilters = () => $('filters').innerHTML = st.mode === 'trip' ? '' : !scootMode() ? Object.entries(NEEDS).map(([k, v]) => `<label class="need" data-k="${k}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${v[1]}"/></svg><span></span><svg class="down" viewBox="0 0 24 24" aria-hidden="true"><path d="m7 10 5 5 5-5"/></svg><select aria-label="At least how many ${v[0]}s"><option value="0">Any number of ${v[0]}s</option>${AMOUNTS.map(n => `<option value="${n}">${n} or more</option>`).join('')}</select></label>`).join('') + '<button id="clear" hidden></button>'
   : [5, 10, 15].map(m => `<button data-mi="${m}" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8h15v8H3zM21 11v2M6 11v2M9 11v2M12 11v2"/></svg>${m}+ miles left</button>`).join('') + '<span class="sep"></span><button id="rep" aria-pressed="false" title="Complaints and citations for Lime, Spin and Lyft"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h3l3 12M11 18a2.5 2.5 0 1 0 0-.1M17 12v3M11 16h6M4 18a2 2 0 1 0 4 0 2 2 0 0 0-4 0"/></svg>Reports by neighborhood</button>';
 drawFilters();
 $('filters').onclick = e => {
   const b = e.target.closest('button'); if (!b) return;
-  if (b.id === 'rep') { toggleReports(!st.reports); if (st.reports) { stop(); if (st.sel != null || st.scoot) home(); } }
+  if (b.id === 'clear') st.need = {};
+  else if (b.id === 'rep') { toggleReports(!st.reports); if (st.reports) { stop(); if (st.sel != null || st.scoot) home(); } }
   else if (b.dataset.mi) { if (st.reports) toggleReports(false); st.minMiles = st.minMiles === +b.dataset.mi ? 0 : +b.dataset.mi; if (!st.live) setLive(); }
-  else { if (st.reports) toggleReports(false); st.need = st.need === b.dataset.k ? null : b.dataset.k; if (!st.live) setLive(); }
   marks(); refresh();
 };
-function marks() { document.querySelectorAll('#filters button').forEach(b => b.setAttribute('aria-pressed', b.id === 'rep' ? st.reports : b.dataset.mi ? st.minMiles === +b.dataset.mi : b.dataset.k === st.need)); }
-function toggleReports(on) { st.reports = on; if (on) { st.need = null; setLines([]); whole(); } marks(); }
+$('filters').onchange = e => { st.need[e.target.parentNode.dataset.k] = +e.target.value; if (!st.live) setLive(); else refresh(); };
+function marks() {
+  document.querySelectorAll('.need').forEach(l => {
+    const k = l.dataset.k, n = st.need[k], name = NEEDS[k][0] + 's', sel = l.querySelector('select');
+    l.classList.toggle('on', !!n); l.querySelector('span').textContent = n ? atLeast(k) : name[0].toUpperCase() + name.slice(1);
+    if (+sel.value !== (n || 0)) sel.value = n || 0;
+  });
+  const c = $('clear'); if (c) { c.hidden = !needs().length; c.textContent = `Clear${live ? ` (${S.filter(meets).length} match)` : ''}`; }
+  document.querySelectorAll('#filters button[aria-pressed]').forEach(b => b.setAttribute('aria-pressed', b.id === 'rep' ? st.reports : st.minMiles === +b.dataset.mi));
+}
+function toggleReports(on) { st.reports = on; if (on) { st.need = {}; setLines([]); whole(); } marks(); }
 let legendKey = '';
 function legend() {
   const key = st.reports ? `r${st.op}${st.what}` : st.mode + (st.live ? 'l' : 't') + counted();
@@ -707,7 +718,7 @@ $('logo').onclick = whole;
 function setMode(m) {
   if (st.mode === m) return;
   const was = st.mode; stop();
-  Object.assign(st, {mode: m, live: true, sel: null, scoot: null, date: null, need: null, minMiles: 0, reports: false}, sfNow());
+  Object.assign(st, {mode: m, live: true, sel: null, scoot: null, date: null, need: {}, minMiles: 0, reports: false}, sfNow());
   clearTrip(); $('trip').hidden = m !== 'trip'; $('find').hidden = !scootMode(); $('now').hidden = m === 'trip';
   $('app').classList.toggle('tripmode', m === 'trip'); $('rail').classList.remove('open'); $('rail').scrollTop = 0;
   $('q').placeholder = scootMode() ? 'Neighborhood or address' : 'Station, neighborhood or address';

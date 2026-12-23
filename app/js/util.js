@@ -25,10 +25,12 @@ export function sfNow() {
   return {day: p.weekday === 'Sat' ? 1 : p.weekday === 'Sun' ? 2 : 0, min: +p.hour * 60 + +p.minute};
 }
 export const DAYS = ['weekday', 'Saturday', 'Sunday'];
-// Live filters: [label, tooltip, icon, what to count at a station, least that counts, list heading]
+// Live filters, which combine: [noun, icon, what to count at a station, list heading]. AMOUNTS are the choices for "at least".
 export const NEEDS = {
-  ebikes: ['Has an e-bike', 'Stations with at least one electric bike', 'M13 3 6 13h5l-1 8 7-10h-5z', v => v.e, 1, 'Most e-bikes'],
-  bikes: ['4+ bikes', 'Stations with four or more bikes', 'M6 13a4 4 0 1 0 0 8 4 4 0 0 0 0-8M18 13a4 4 0 1 0 0 8 4 4 0 0 0 0-8M6 17l4-8h6l2 8M10 9l4 8M15 5h2l-1 4', v => v.b, 4, 'Plenty of bikes'],
-  docks: ['4+ open docks', 'Stations with room to return a bike', 'M6 4v16M6 4h7a4.5 4.5 0 0 1 0 9H6', v => v.d, 4, 'Most open docks'],
+  bikes: ['bike', 'M6 13a4 4 0 1 0 0 8 4 4 0 0 0 0-8M18 13a4 4 0 1 0 0 8 4 4 0 0 0 0-8M6 17l4-8h6l2 8M10 9l4 8M15 5h2l-1 4', v => v.b, 'Plenty of bikes'],
+  ebikes: ['e-bike', 'M13 3 6 13h5l-1 8 7-10h-5z', v => v.e, 'Most e-bikes'],
+  classic: ['classic bike', 'M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16M12 4v16M4 12h16', v => v.b - v.e, 'Most classic bikes'],
+  docks: ['open dock', 'M6 4v16M6 4h7a4.5 4.5 0 0 1 0 9H6', v => v.d, 'Most open docks'],
 };
+export const AMOUNTS = [1, 2, 3, 4, 5, 6, 8, 10, 15];
 export const OPC = {Lyft: '#f29bd0', Lime: '#a6e05c', Spin: '#ff8a4c', Jump: '#e4574f', Bird: '#9fb4b3', Revel: '#6fa8dc', Skip: '#d9c36a'};

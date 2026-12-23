@@ -17,6 +17,8 @@ plus a gaining/losing timeline built from our own recordings. It is flat and see
 60-90 KB file, `app/data/days/<date>.bin`, 5 bytes a ride, written by `scripts/build_days.py <trip csv>...` and read by `js/days.js`. For
 scooters, only recorded days can be opened.
 
+**Filters:** on live bikes, minimums for bikes, e-bikes, classic bikes and open docks combine (`NEEDS` in `js/util.js`).
+
 **My station:** `js/mine.js` turns the live count and forecast into "Leave by 7:55 am". The choice stays in the browser's localStorage.
 
 **The story:** `js/story.js` plays seven scenes on the map in about a minute, on a first visit or from `#story`. Each scene has a link

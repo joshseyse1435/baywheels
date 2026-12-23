@@ -54,11 +54,13 @@ h2{font-size:20px;font-weight:700;letter-spacing:-.01em}
 #stage{grid-area:stage;position:relative;overflow:hidden}
 #map{position:absolute;inset:0;background:#07161a}
 #filters{position:absolute;top:14px;left:14px;right:14px;display:flex;gap:6px;flex-wrap:wrap;pointer-events:none}
-#filters button{pointer-events:auto;display:flex;align-items:center;gap:7px;min-height:38px;padding:0 13px 0 10px;border-radius:6px;background:#10282bf0;border:1px solid var(--line);font-size:15px}
+#filters button,.need{pointer-events:auto;display:flex;align-items:center;gap:7px;min-height:38px;padding:0 13px 0 10px;border-radius:6px;background:#10282bf0;border:1px solid var(--line);font-size:15px}
 #filters svg{width:18px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
 #filters button:hover{border-color:var(--dim)}
 #filters button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 #filters .sep{width:10px}
+.need{position:relative;cursor:pointer}.need:hover{border-color:var(--dim)}.need.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}.need:focus-within{outline:2px solid var(--ink);outline-offset:2px}
+.need select{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}.need option{background:var(--bg2);color:var(--ink)}#filters .down{width:14px;margin-left:-2px}#filters #clear{padding:0 13px;font-weight:500}
 #legend{position:absolute;left:14px;bottom:14px;background:#10282bf0;border:1px solid var(--line);border-radius:6px;padding:9px 13px;font-size:14px;display:flex;gap:6px 14px;flex-wrap:wrap;max-width:calc(100% - 28px)}
 #legend i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px}
 #legend i.ring{background:none!important;border:2px solid var(--empty)}
@@ -160,7 +162,7 @@ h2{font-size:20px;font-weight:700;letter-spacing:-.01em}
  #grab{display:block;position:sticky;top:0;width:100%;height:22px;background:var(--bg);z-index:2}#grab::after{content:"";display:block;width:42px;height:4px;border-radius:2px;background:var(--dim);margin:0 auto}
  .storytop{padding:8px 12px;gap:2px}.storytop>button{padding:0 8px;font-size:15px}.bars{gap:3px}.tale{padding:0 16px 48px}.tale .say{min-height:5.6em}#app.telling{grid-template:minmax(0,1fr)/minmax(0,1fr);grid-template-areas:"stage"}#mineout h2{font-size:26px}nav a[href="#story"]{display:none}
  #rail section{padding:4px 16px 18px}#rail section+section{padding-top:18px}
- #filters{flex-wrap:nowrap;overflow-x:auto;pointer-events:auto;scrollbar-width:none;right:0;left:0;padding:0 10px;top:10px}#filters button{flex:none;min-height:42px}
+ #filters{flex-wrap:nowrap;overflow-x:auto;pointer-events:auto;scrollbar-width:none;right:0;left:0;padding:0 10px;top:10px}#filters button,.need{flex:none;min-height:42px}#clear{order:-1}
  #card{top:auto;bottom:0;left:0;right:0;width:auto;max-height:62%;border-radius:12px 12px 0 0}
  #legend{left:10px;bottom:30px;font-size:13px;padding:7px 10px;max-width:calc(100% - 70px)}
  #ribbon{display:grid;grid-template-columns:46px auto 1fr;grid-template-rows:42px 42px;gap:2px 10px;padding:4px 12px}
