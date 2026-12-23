@@ -21,6 +21,11 @@ Visualizations of Lyft's Bay Wheels bike share, from its public data.
 - **Trips:** https://s3.amazonaws.com/baywheels-data/ — one file per month, published about a week after it ends.
   Start/end time, station, coordinates, bike type, member or casual. No bike IDs.
 - **Weather:** Open-Meteo archive (central SF), used in `daily_trends.py`.
+- **All operators, SF only (monthly):** SFMTA [Shared Mobility Trips](https://www.sfmta.com/reports/shared-mobility-trips),
+  saved as `data/sf-monthly-trips.csv` (month, operator, vehicle, trips; Jul 2017 on). Covers Lyft, Lime, Spin and past
+  operators. The latest month is partial. Lyft counts run 2-5% above Lyft's own ride files for Oct-Nov 2026.
+- **Lime live feed: do not store or combine.** [Lime's terms](https://www.li.me/legal/public-gbfs-terms) forbid keeping it over
+  10 minutes, adding it to a dataset, or aggregating it with other companies' data without written agreement.
 - **Address search:** OpenStreetMap Nominatim, called from the browser in `wake.html`.
 
 ## Scripts
@@ -30,6 +35,7 @@ Download a month from the trips bucket and unzip it, then:
 - `scripts/extract_trips.py <month.csv> <YYYY-MM-DD>...` → `data/trips-*.json` for the time-lapse
 - `scripts/build_replay.py data <station_information.json> <month.csv>` → `data/replay-*.json` (day set in the script)
 - `scripts/daily_trends.py <month.csv>...` → `data/daily.json` (rides per day + weather)
+- `scripts/fetch_sf_monthly.py` → `data/sf-monthly-trips.csv` (no download needed; re-run to refresh)
 - `scripts/build_morning.py data/daily.json <month.csv>...` → `data/morning.json` (typical weekday-morning drain per station, for wake.html)
 
 ## Notes

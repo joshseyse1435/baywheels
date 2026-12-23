@@ -1,0 +1,505 @@
+month,operator,vehicle,trips
+2017-07,Lyft,Classic Bicycle,37420
+2017-08,Lyft,Classic Bicycle,66207
+2017-09,Lyft,Classic Bicycle,78088
+2017-10,Lyft,Classic Bicycle,86162
+2017-11,Lyft,Classic Bicycle,74316
+2017-12,Lyft,Classic Bicycle,66404
+2018-01,Lyft,Classic Bicycle,72552
+2018-02,Lyft,Classic Bicycle,79138
+2018-03,Lyft,Classic Bicycle,81332
+2018-04,Lyft,Classic Bicycle,94678
+2018-05,Lyft,Classic Bicycle,133991
+2018-06,Lyft,Classic Bicycle,143948
+2018-07,Lyft,Classic Bicycle,142867
+2018-08,Lyft,Classic Bicycle,136047
+2018-09,Lyft,Classic Bicycle,134016
+2018-10,Jump,E-Bike,2119
+2018-10,Lyft,Classic Bicycle,147439
+2018-11,Bird,Powered Scooter,5670
+2018-11,Jump,E-Bike,66105
+2018-11,Lyft,Classic Bicycle,98503
+2018-11,Skip,Powered Scooter,9199
+2018-12,Bird,Powered Scooter,4040
+2018-12,Jump,E-Bike,61430
+2018-12,Lyft,Classic Bicycle,96725
+2018-12,Skip,Powered Scooter,33129
+2019-01,Bird,Powered Scooter,4168
+2019-01,Jump,E-Bike,58615
+2019-01,Lyft,Classic Bicycle,143091
+2019-01,Skip,Powered Scooter,36303
+2019-02,Bird,Powered Scooter,8481
+2019-02,Jump,E-Bike,43634
+2019-02,Lyft,Classic Bicycle,133698
+2019-02,Skip,Powered Scooter,29514
+2019-03,Bird,Powered Scooter,20535
+2019-03,Jump,E-Bike,54697
+2019-03,Lyft,Classic Bicycle,190072
+2019-03,Skip,Powered Scooter,56368
+2019-04,Bird,Powered Scooter,15331
+2019-04,Jump,E-Bike,63002
+2019-04,Lyft,Classic Bicycle,175830
+2019-04,Skip,Powered Scooter,90257
+2019-05,Bird,Powered Scooter,15287
+2019-05,Jump,E-Bike,63256
+2019-05,Lyft,Classic Bicycle,132342
+2019-05,Skip,Powered Scooter,88916
+2019-06,Bird,Powered Scooter,9342
+2019-06,Jump,E-Bike,65312
+2019-06,Lyft,Classic Bicycle,141924
+2019-06,Skip,Powered Scooter,74417
+2019-07,Bird,Powered Scooter,15348
+2019-07,Jump,E-Bike,70556
+2019-07,Lyft,Classic Bicycle,139239
+2019-07,Lyft,E-Bike,52464
+2019-07,Skip,Powered Scooter,87632
+2019-08,Bird,Powered Scooter,56991
+2019-08,Jump,E-Bike,95381
+2019-08,Lyft,Classic Bicycle,156671
+2019-08,Skip,Powered Scooter,104578
+2019-09,Bird,Powered Scooter,60548
+2019-09,Jump,E-Bike,85908
+2019-09,Lyft,Classic Bicycle,160236
+2019-09,Skip,Powered Scooter,99057
+2019-10,Bird,Powered Scooter,62582
+2019-10,Jump,E-Bike,73640
+2019-10,Jump,Powered Scooter,17428
+2019-10,Lime,Powered Scooter,16189
+2019-10,Lyft,Classic Bicycle,184226
+2019-10,Lyft,E-Bike,7
+2019-10,Skip,Powered Scooter,21038
+2019-10,Spin,Powered Scooter,27300
+2019-11,Bird,Powered Scooter,54017
+2019-11,Jump,E-Bike,62978
+2019-11,Jump,Powered Scooter,42075
+2019-11,Lime,Powered Scooter,56229
+2019-11,Lyft,Classic Bicycle,142301
+2019-11,Lyft,E-Bike,426
+2019-11,Spin,Powered Scooter,43943
+2019-12,Bird,Powered Scooter,31793
+2019-12,Jump,E-Bike,46261
+2019-12,Jump,Powered Scooter,35331
+2019-12,Lime,Powered Scooter,55822
+2019-12,Lyft,Classic Bicycle,95678
+2019-12,Lyft,E-Bike,13704
+2019-12,Spin,Powered Scooter,30680
+2020-01,Bird,Powered Scooter,33154
+2020-01,Jump,E-Bike,41029
+2020-01,Jump,Powered Scooter,39335
+2020-01,Lime,Powered Scooter,73552
+2020-01,Lyft,Classic Bicycle,79710
+2020-01,Lyft,E-Bike,171202
+2020-01,Spin,Powered Scooter,39645
+2020-02,Bird,Powered Scooter,43011
+2020-02,Jump,E-Bike,43884
+2020-02,Jump,Powered Scooter,50423
+2020-02,Lime,Powered Scooter,72856
+2020-02,Lyft,Classic Bicycle,78413
+2020-02,Lyft,E-Bike,290844
+2020-02,Spin,Powered Scooter,48492
+2020-03,Bird,Powered Scooter,21287
+2020-03,Jump,E-Bike,22703
+2020-03,Jump,Powered Scooter,25809
+2020-03,Lime,Powered Scooter,28985
+2020-03,Lyft,Classic Bicycle,44279
+2020-03,Lyft,E-Bike,90045
+2020-03,Spin,Powered Scooter,34144
+2020-04,Jump,E-Bike,6326
+2020-04,Lime,Powered Scooter,10
+2020-04,Lyft,Classic Bicycle,16744
+2020-04,Lyft,E-Bike,45284
+2020-04,Spin,Powered Scooter,16871
+2020-05,Bird,Powered Scooter,3137
+2020-05,Jump,E-Bike,4794
+2020-05,Lime,Powered Scooter,4573
+2020-05,Lyft,Classic Bicycle,29847
+2020-05,Lyft,E-Bike,68023
+2020-05,Spin,Powered Scooter,27770
+2020-06,Bird,Powered Scooter,910
+2020-06,Lime,Powered Scooter,21564
+2020-06,Lyft,Classic Bicycle,32995
+2020-06,Lyft,E-Bike,94670
+2020-06,Spin,Powered Scooter,31812
+2020-07,Bird,Powered Scooter,5378
+2020-07,Lime,Powered Scooter,44867
+2020-07,Lyft,Classic Bicycle,35082
+2020-07,Lyft,E-Bike,68619
+2020-07,Spin,Powered Scooter,32649
+2020-08,Bird,Powered Scooter,11899
+2020-08,Lime,Powered Scooter,58065
+2020-08,Lyft,Classic Bicycle,35710
+2020-08,Lyft,E-Bike,89345
+2020-08,Spin,Powered Scooter,31977
+2020-09,Bird,Powered Scooter,18806
+2020-09,Lime,Powered Scooter,51187
+2020-09,Lyft,Classic Bicycle,33060
+2020-09,Lyft,E-Bike,86623
+2020-09,Revel,E-Moped,2104
+2020-09,Spin,Powered Scooter,33314
+2020-10,Bird,Powered Scooter,26670
+2020-10,Lime,Powered Scooter,44735
+2020-10,Lyft,Classic Bicycle,37285
+2020-10,Lyft,E-Bike,104561
+2020-10,Revel,E-Moped,2987
+2020-10,Spin,Powered Scooter,34948
+2020-11,Bird,Powered Scooter,24753
+2020-11,Lime,Powered Scooter,35191
+2020-11,Lyft,Classic Bicycle,28585
+2020-11,Lyft,E-Bike,79794
+2020-11,Revel,E-Moped,13496
+2020-11,Spin,Powered Scooter,22741
+2020-12,Bird,Powered Scooter,22059
+2020-12,Lime,Powered Scooter,28729
+2020-12,Lyft,Classic Bicycle,23600
+2020-12,Lyft,E-Bike,62453
+2020-12,Revel,E-Moped,10089
+2020-12,Spin,Powered Scooter,17780
+2021-01,Bird,Powered Scooter,27130
+2021-01,Lime,E-Moped,20
+2021-01,Lime,Powered Scooter,34102
+2021-01,Lyft,Classic Bicycle,24953
+2021-01,Lyft,E-Bike,59787
+2021-01,Revel,E-Moped,9747
+2021-01,Spin,Powered Scooter,18328
+2021-02,Bird,Powered Scooter,24218
+2021-02,Lime,E-Moped,62
+2021-02,Lime,Powered Scooter,40528
+2021-02,Lyft,Classic Bicycle,25269
+2021-02,Lyft,E-Bike,66660
+2021-02,Revel,E-Moped,10637
+2021-02,Spin,Powered Scooter,22362
+2021-03,Bird,Powered Scooter,24177
+2021-03,Lime,E-Moped,22
+2021-03,Lime,Powered Scooter,47246
+2021-03,Lyft,Classic Bicycle,29594
+2021-03,Lyft,E-Bike,81707
+2021-03,Revel,E-Moped,13358
+2021-03,Spin,Powered Scooter,33116
+2021-04,Bird,Powered Scooter,21191
+2021-04,Lime,E-Moped,1
+2021-04,Lime,Powered Scooter,59092
+2021-04,Lyft,Classic Bicycle,31418
+2021-04,Lyft,E-Bike,90751
+2021-04,Revel,E-Moped,15505
+2021-04,Spin,Powered Scooter,36336
+2021-05,Bird,Powered Scooter,28435
+2021-05,Lime,Powered Scooter,64838
+2021-05,Lyft,Classic Bicycle,36649
+2021-05,Lyft,E-Bike,107373
+2021-05,Revel,E-Moped,17501
+2021-05,Spin,Powered Scooter,40014
+2021-06,Bird,Powered Scooter,20198
+2021-06,Lime,Powered Scooter,79944
+2021-06,Lyft,Classic Bicycle,45300
+2021-06,Lyft,E-Bike,127539
+2021-06,Revel,E-Moped,18832
+2021-06,Spin,Powered Scooter,46215
+2021-07,Lime,Powered Scooter,99384
+2021-07,Lyft,Classic Bicycle,50838
+2021-07,Lyft,E-Bike,136213
+2021-07,Revel,E-Moped,21602
+2021-07,Spin,Powered Scooter,58349
+2021-08,Lime,Powered Scooter,107438
+2021-08,Lyft,Classic Bicycle,51217
+2021-08,Lyft,E-Bike,125217
+2021-08,Revel,E-Moped,23205
+2021-08,Spin,Powered Scooter,78967
+2021-09,Lime,Powered Scooter,115880
+2021-09,Lyft,Classic Bicycle,50788
+2021-09,Lyft,E-Bike,131515
+2021-09,Revel,E-Moped,24852
+2021-09,Spin,Powered Scooter,83426
+2021-10,Bird,Powered Scooter,7585
+2021-10,Lime,Powered Scooter,134188
+2021-10,Lyft,Classic Bicycle,60137
+2021-10,Lyft,E-Bike,134586
+2021-10,Revel,E-Moped,28404
+2021-10,Spin,Powered Scooter,70703
+2021-11,Bird,Powered Scooter,14109
+2021-11,Lime,Powered Scooter,118939
+2021-11,Lyft,Classic Bicycle,44062
+2021-11,Lyft,E-Bike,114603
+2021-11,Revel,E-Moped,24276
+2021-11,Spin,Powered Scooter,54194
+2021-12,Bird,Powered Scooter,10788
+2021-12,Lime,Powered Scooter,52150
+2021-12,Lyft,Classic Bicycle,31929
+2021-12,Lyft,E-Bike,87499
+2021-12,Revel,E-Moped,20385
+2021-12,Spin,Powered Scooter,44416
+2022-01,Bird,Powered Scooter,11163
+2022-01,Lime,Powered Scooter,43814
+2022-01,Lyft,Classic Bicycle,40146
+2022-01,Lyft,E-Bike,94377
+2022-01,Revel,E-Moped,22541
+2022-01,Spin,Powered Scooter,44155
+2022-02,Bird,Powered Scooter,18838
+2022-02,Lime,Powered Scooter,60056
+2022-02,Lyft,Classic Bicycle,48636
+2022-02,Lyft,E-Bike,104388
+2022-02,Revel,E-Moped,25449
+2022-02,Spin,Powered Scooter,44613
+2022-03,Bird,Powered Scooter,32014
+2022-03,Lime,Powered Scooter,73781
+2022-03,Lyft,Classic Bicycle,60647
+2022-03,Lyft,E-Bike,121514
+2022-03,Revel,E-Moped,27654
+2022-03,Spin,Powered Scooter,45577
+2022-04,Bird,Powered Scooter,40340
+2022-04,Lime,Powered Scooter,78523
+2022-04,Lyft,Classic Bicycle,61405
+2022-04,Lyft,E-Bike,133926
+2022-04,Revel,E-Moped,28992
+2022-04,Spin,Powered Scooter,45322
+2022-05,Bird,Powered Scooter,48590
+2022-05,Lime,Powered Scooter,76027
+2022-05,Lyft,Classic Bicycle,66441
+2022-05,Lyft,E-Bike,138652
+2022-05,Revel,E-Moped,29294
+2022-05,Spin,Powered Scooter,47686
+2022-06,Bird,Powered Scooter,45024
+2022-06,Lime,Powered Scooter,86108
+2022-06,Lyft,Classic Bicycle,69197
+2022-06,Lyft,E-Bike,165180
+2022-06,Revel,E-Moped,31326
+2022-06,Spin,Powered Scooter,39353
+2022-07,Bird,Powered Scooter,35458
+2022-07,Lime,Powered Scooter,115237
+2022-07,Lyft,Classic Bicycle,62542
+2022-07,Lyft,E-Bike,158093
+2022-07,Revel,E-Moped,28077
+2022-07,Spin,Powered Scooter,25771
+2022-08,Bird,Powered Scooter,46848
+2022-08,Lime,Powered Scooter,123677
+2022-08,Lyft,Classic Bicycle,71721
+2022-08,Lyft,E-Bike,170689
+2022-08,Revel,E-Moped,30285
+2022-08,Spin,Powered Scooter,26264
+2022-09,Bird,Powered Scooter,44140
+2022-09,Lime,Powered Scooter,99131
+2022-09,Lyft,Classic Bicycle,74412
+2022-09,Lyft,E-Bike,175535
+2022-09,Revel,E-Moped,30245
+2022-09,Spin,Powered Scooter,36688
+2022-10,Bird,Powered Scooter,41967
+2022-10,Lime,Powered Scooter,69537
+2022-10,Lyft,Classic Bicycle,72949
+2022-10,Lyft,E-Bike,169198
+2022-10,Revel,E-Moped,29788
+2022-10,Spin,Powered Scooter,44677
+2022-11,Bird,Powered Scooter,28693
+2022-11,Lime,Powered Scooter,37326
+2022-11,Lyft,Classic Bicycle,55961
+2022-11,Lyft,E-Bike,121249
+2022-11,Revel,E-Moped,20738
+2022-11,Spin,Powered Scooter,33610
+2022-12,Bird,Powered Scooter,21207
+2022-12,Lime,Powered Scooter,13423
+2022-12,Lyft,Classic Bicycle,38255
+2022-12,Lyft,E-Bike,87643
+2022-12,Revel,E-Moped,15380
+2022-12,Spin,Powered Scooter,28275
+2023-01,Bird,Powered Scooter,17401
+2023-01,Lime,Powered Scooter,25091
+2023-01,Lyft,Classic Bicycle,47957
+2023-01,Lyft,E-Bike,83540
+2023-01,Revel,E-Moped,14872
+2023-01,Spin,Powered Scooter,24753
+2023-02,Bird,Powered Scooter,4193
+2023-02,Lime,Powered Scooter,37590
+2023-02,Lyft,Classic Bicycle,47040
+2023-02,Lyft,E-Bike,98153
+2023-02,Revel,E-Moped,14715
+2023-02,Spin,Powered Scooter,29139
+2023-03,Lime,Powered Scooter,43272
+2023-03,Lyft,Classic Bicycle,49042
+2023-03,Lyft,E-Bike,109822
+2023-03,Revel,E-Moped,15134
+2023-03,Spin,Powered Scooter,34445
+2023-04,Lime,Powered Scooter,50354
+2023-04,Lyft,Classic Bicycle,55444
+2023-04,Lyft,E-Bike,140463
+2023-04,Revel,E-Moped,19793
+2023-04,Spin,Powered Scooter,43706
+2023-05,Lime,Powered Scooter,48753
+2023-05,Lyft,Classic Bicycle,51225
+2023-05,Lyft,E-Bike,147458
+2023-05,Revel,E-Moped,19582
+2023-05,Spin,Powered Scooter,49652
+2023-06,Lime,Powered Scooter,53792
+2023-06,Lyft,Classic Bicycle,50724
+2023-06,Lyft,E-Bike,155900
+2023-06,Revel,E-Moped,19040
+2023-06,Spin,Powered Scooter,54070
+2023-07,Lime,Powered Scooter,57255
+2023-07,Lyft,Classic Bicycle,52332
+2023-07,Lyft,E-Bike,162568
+2023-07,Revel,E-Moped,18002
+2023-07,Spin,Powered Scooter,61208
+2023-08,Lime,Powered Scooter,64028
+2023-08,Lyft,Classic Bicycle,56434
+2023-08,Lyft,E-Bike,180153
+2023-08,Revel,E-Moped,19245
+2023-08,Spin,Powered Scooter,57896
+2023-09,Lime,Powered Scooter,66320
+2023-09,Lyft,Classic Bicycle,51608
+2023-09,Lyft,E-Bike,175121
+2023-09,Revel,E-Moped,17098
+2023-09,Spin,Powered Scooter,54463
+2023-10,Lime,Powered Scooter,69979
+2023-10,Lyft,Classic Bicycle,53272
+2023-10,Lyft,E-Bike,191648
+2023-10,Revel,E-Moped,17318
+2023-10,Spin,Powered Scooter,55942
+2023-11,Lime,Powered Scooter,58870
+2023-11,Lyft,Classic Bicycle,46792
+2023-11,Lyft,E-Bike,157833
+2023-11,Revel,E-Moped,3834
+2023-11,Spin,Powered Scooter,48137
+2023-12,Lime,Powered Scooter,51278
+2023-12,Lyft,Classic Bicycle,34783
+2023-12,Lyft,E-Bike,126882
+2023-12,Spin,Powered Scooter,37361
+2024-01,Lime,Powered Scooter,46514
+2024-01,Lyft,Classic Bicycle,36206
+2024-01,Lyft,E-Bike,139258
+2024-01,Spin,Powered Scooter,31628
+2024-02,Lime,Powered Scooter,48307
+2024-02,Lyft,Classic Bicycle,38489
+2024-02,Lyft,E-Bike,153335
+2024-02,Spin,Powered Scooter,24815
+2024-03,Lime,Powered Scooter,53978
+2024-03,Lyft,Classic Bicycle,44999
+2024-03,Lyft,E-Bike,187440
+2024-03,Spin,Powered Scooter,32355
+2024-04,Lime,Powered Scooter,57537
+2024-04,Lyft,Classic Bicycle,47633
+2024-04,Lyft,E-Bike,200719
+2024-04,Spin,Powered Scooter,36221
+2024-05,Lime,Powered Scooter,64575
+2024-05,Lyft,Classic Bicycle,50798
+2024-05,Lyft,E-Bike,218630
+2024-05,Spin,Powered Scooter,41342
+2024-06,Lime,Powered Scooter,68866
+2024-06,Lyft,Classic Bicycle,56187
+2024-06,Lyft,E-Bike,223635
+2024-06,Spin,Powered Scooter,48398
+2024-07,Lime,Powered Scooter,75442
+2024-07,Lyft,Classic Bicycle,60274
+2024-07,Lyft,E-Bike,227033
+2024-07,Spin,Powered Scooter,58924
+2024-08,Lime,Powered Scooter,88793
+2024-08,Lyft,Classic Bicycle,69371
+2024-08,Lyft,E-Bike,247305
+2024-08,Spin,Powered Scooter,63807
+2024-09,Lime,Powered Scooter,82160
+2024-09,Lyft,Classic Bicycle,70988
+2024-09,Lyft,E-Bike,243018
+2024-09,Spin,Powered Scooter,64048
+2024-10,Lime,Powered Scooter,90835
+2024-10,Lyft,Classic Bicycle,78852
+2024-10,Lyft,E-Bike,278101
+2024-10,Spin,Powered Scooter,72653
+2024-11,Lime,Powered Scooter,56847
+2024-11,Lyft,Classic Bicycle,48530
+2024-11,Lyft,E-Bike,190058
+2024-11,Spin,Powered Scooter,54313
+2024-12,Lime,Powered Scooter,46194
+2024-12,Lyft,Classic Bicycle,39475
+2024-12,Lyft,E-Bike,159282
+2024-12,Spin,Powered Scooter,57212
+2025-01,Lime,Powered Scooter,59788
+2025-01,Lyft,Classic Bicycle,57886
+2025-01,Lyft,E-Bike,203568
+2025-01,Spin,Powered Scooter,61316
+2025-02,Lime,Powered Scooter,68677
+2025-02,Lyft,Classic Bicycle,49599
+2025-02,Lyft,E-Bike,175634
+2025-02,Spin,Powered Scooter,49826
+2025-03,Lime,Powered Scooter,107609
+2025-03,Lyft,Classic Bicycle,63601
+2025-03,Lyft,E-Bike,233802
+2025-03,Spin,Powered Scooter,53428
+2025-04,Lime,Powered Scooter,106301
+2025-04,Lyft,Classic Bicycle,70124
+2025-04,Lyft,E-Bike,257154
+2025-04,Spin,Powered Scooter,55971
+2025-05,Lime,Powered Scooter,147205
+2025-05,Lyft,Classic Bicycle,79103
+2025-05,Lyft,E-Bike,289781
+2025-05,Spin,Powered Scooter,61304
+2025-06,Lime,Powered Scooter,147230
+2025-06,Lyft,Classic Bicycle,80431
+2025-06,Lyft,E-Bike,292528
+2025-06,Spin,Powered Scooter,71677
+2025-07,Lime,Powered Scooter,161696
+2025-07,Lyft,Classic Bicycle,85057
+2025-07,Lyft,E-Bike,292387
+2025-07,Spin,Powered Scooter,70890
+2025-08,Lime,Powered Scooter,213328
+2025-08,Lyft,Classic Bicycle,92913
+2025-08,Lyft,E-Bike,329205
+2025-08,Spin,Powered Scooter,73714
+2025-09,Lime,Powered Scooter,213892
+2025-09,Lyft,Classic Bicycle,87231
+2025-09,Lyft,E-Bike,349744
+2025-09,Spin,Powered Scooter,65258
+2025-10,Lime,Powered Scooter,264454
+2025-10,Lyft,Classic Bicycle,86763
+2025-10,Lyft,E-Bike,366796
+2025-10,Spin,Powered Scooter,49740
+2025-11,Lime,Powered Scooter,204793
+2025-11,Lyft,Classic Bicycle,67972
+2025-11,Lyft,E-Bike,282239
+2025-11,Spin,Powered Scooter,52465
+2025-12,Lime,Powered Scooter,160208
+2025-12,Lyft,Classic Bicycle,47714
+2025-12,Lyft,E-Bike,212311
+2025-12,Spin,Powered Scooter,41474
+2026-01,Lime,Powered Scooter,183917
+2026-01,Lyft,Classic Bicycle,71326
+2026-01,Lyft,E-Bike,269172
+2026-01,Spin,Powered Scooter,38384
+2026-02,Lime,Powered Scooter,214829
+2026-02,Lyft,Classic Bicycle,66687
+2026-02,Lyft,E-Bike,267975
+2026-02,Spin,Powered Scooter,41458
+2026-03,Lime,Powered Scooter,306045
+2026-03,Lyft,Classic Bicycle,105122
+2026-03,Lyft,E-Bike,382753
+2026-03,Spin,Powered Scooter,53287
+2026-04,Lime,Powered Scooter,301236
+2026-04,Lyft,Classic Bicycle,84861
+2026-04,Lyft,E-Bike,368696
+2026-04,Spin,Powered Scooter,49705
+2026-05,Lime,Powered Scooter,344260
+2026-05,Lyft,Classic Bicycle,84565
+2026-05,Lyft,E-Bike,412613
+2026-05,Spin,Powered Scooter,62964
+2026-06,Lime,Powered Scooter,409863
+2026-06,Lyft,Classic Bicycle,92175
+2026-06,Lyft,E-Bike,435300
+2026-06,Spin,Powered Scooter,76934
+2026-07,Lime,Powered Scooter,450480
+2026-07,Lyft,Classic Bicycle,90867
+2026-07,Lyft,E-Bike,459612
+2026-07,Spin,Powered Scooter,97891
+2026-08,Lime,Powered Scooter,463660
+2026-08,Lyft,Classic Bicycle,94394
+2026-08,Lyft,E-Bike,461144
+2026-08,Spin,Powered Scooter,93815
+2026-09,Lime,Powered Scooter,503416
+2026-09,Lyft,Classic Bicycle,92234
+2026-09,Lyft,E-Bike,481372
+2026-09,Spin,Powered Scooter,93516
+2026-10,Lime,Powered Scooter,581077
+2026-10,Lyft,Classic Bicycle,97235
+2026-10,Lyft,E-Bike,538213
+2026-10,Spin,Powered Scooter,110551
+2026-11,Lime,Powered Scooter,425563
+2026-11,Lyft,Classic Bicycle,58974
+2026-11,Lyft,E-Bike,369924
+2026-11,Spin,Powered Scooter,68811
+2026-12,Lime,Powered Scooter,261330
+2026-12,Lyft,Classic Bicycle,37672
+2026-12,Lyft,E-Bike,257896
