@@ -11,11 +11,15 @@ Plain JavaScript with no build step.
 It has four modes. **Get there** compares an e-bike, a classic bike and a scooter door to door, with hills and cost (`js/trip.js`).
 **Bikes** is Lyft: live docks, typical days, moving riders, bike and dock forecasts (`js/forecast.js`). **Scooters** is Lime: every parked
 scooter at its reported position (`/api/scooters`, a small function in `api/` because Lime's feed can't be read from a browser),
-plus a gaining/losing timeline built from our own recordings.
+plus a gaining/losing timeline built from our own recordings. It is flat and seen from above, like city lights at night.
 **Events** shows what Giants and Warriors home games do to riding, with the schedule ahead, fares and replays of each game, plus a few
 other big days (`js/games.js`).
 
-**3D:** `js/scene.js` is one WebGL layer inside MapLibre: bike and scooter towers, ride arcs, moving riders and arena beams, sharing depth with
+**Any day:** the calendar (`js/calendar.js`) opens any day of rides from September to November 2026, plus days we recorded. Each day is one
+60-90 KB file, `app/data/days/<date>.bin`, 5 bytes a ride, written by `scripts/build_days.py <trip csv>...` and read by `js/days.js`. Past bike
+levels there are estimates from arrivals and departures, unless that day has recorded dock counts. For scooters, only recorded days can be opened.
+
+**3D:** `js/scene.js` is one WebGL layer inside MapLibre: glass tubes (height = docks, fill = bikes), ride arcs, moving riders and arena beams, sharing depth with
 real terrain (AWS Terrain Tiles, drawn 1.5x) and OpenStreetMap buildings. `scripts/build_city3d.py` rebuilds `ground.json` and `towers.json`.
 
 **Recordings:** neither company publishes past positions or dock counts. While `dev.mjs` runs, `scripts/record.mjs` saves scooters per

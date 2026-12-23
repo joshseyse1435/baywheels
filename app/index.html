@@ -61,7 +61,8 @@
     <button id="play" type="button" aria-label="Play the day"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg></button>
     <div id="when"><b id="time">Now</b><span id="day">Live</span></div>
     <div id="scrub"><canvas id="skyline" aria-hidden="true"></canvas><input id="slider" type="range" min="0" max="1439" step="5" aria-label="Time of day"></div>
-    <div id="days" role="group" aria-label="Day"><button data-d="live">Now</button><button data-d="0">Weekday</button><button data-d="1">Sat</button><button data-d="2">Sun</button></div>
+    <div id="days" role="group" aria-label="Day"><button data-d="live">Now</button><button data-d="0">Weekday</button><button data-d="1">Sat</button><button data-d="2">Sun</button><button id="pick" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="cal"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6h14v14H5zM5 10.500h14M9 3.500V7M15 3.500V7"/></svg><span id="pickname">Pick a day</span></button></div>
+    <div id="cal" role="dialog" aria-label="Pick a day" hidden></div>
   </footer>
 </div>
 

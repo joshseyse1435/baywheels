@@ -35,8 +35,11 @@ export async function loadHistory(hoodOf) {
   }));
   days = next;
 }
-export const recorded = d => days[d].length;
-export const span = d => days[d].length ? [Math.min(...days[d].map(x => x.rows[0][0])), Math.max(...days[d].map(x => x.rows.at(-1)[0]))] : null;
+// d is a kind of day (0 weekday, 1 Saturday, 2 Sunday) or one date
+const of = d => typeof d === 'number' ? days[d] : days.flat().filter(x => x.date === d);
+export const dates = () => days.flat().map(x => x.date);
+export const recorded = d => of(d).length;
+export const span = d => of(d).length ? [Math.min(...of(d).map(x => x.rows[0][0])), Math.max(...of(d).map(x => x.rows.at(-1)[0]))] : null;
 function near(rows, min, slack) {
   let lo = 0, hi = rows.length - 1;
   while (lo < hi) { const m = (lo + hi) >> 1; if (rows[m][0] < min) lo = m + 1; else hi = m; }
@@ -45,12 +48,12 @@ function near(rows, min, slack) {
 }
 const sum = o => Object.values(o).reduce((n, v) => n + v, 0);
 export function total(d, min) {
-  const r = days[d].map(x => near(x.rows, min, 8)).filter(Boolean);
+  const r = of(d).map(x => near(x.rows, min, 8)).filter(Boolean);
   return r.length ? r.reduce((n, x) => n + sum(x[1]), 0) / r.length : null;
 }
 // Scooters per cell at a minute, and the change over the hour before (null until an hour has been recorded).
 export function frame(d, min) {
-  const now = days[d].map(x => [near(x.rows, min, 8), near(x.rows, min - 60, 12)]).filter(x => x[0]);
+  const now = of(d).map(x => [near(x.rows, min, 8), near(x.rows, min - 60, 12)]).filter(x => x[0]);
   if (!now.length) return null;
   const cells = new Map(), put = (k, f, v) => { let c = cells.get(k); if (!c) cells.set(k, c = {n: 0, now: 0, was: 0, ...where.get(k)}); c[f] += v; };
   const pairs = now.filter(x => x[1]);

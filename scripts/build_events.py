@@ -2,8 +2,7 @@
 
     python3 -I scripts/build_events.py <month.csv>...
 
-Writes app/data/events.json, app/data/games.json (Giants and Warriors home games: past effects and the schedule ahead)
-and app/data/day-<event>.json. Each event is compared with the median of ordinary
+Writes app/data/events.json, app/data/games.json (Giants and Warriors home games: past effects and the schedule ahead). Each event is compared with the median of ordinary
 days of the same weekday within four weeks (no holidays, other events or days with 5 mm of rain or more).
 """
 import collections, csv, datetime, json, math, os, statistics, subprocess, sys, zoneinfo
@@ -53,9 +52,9 @@ def schedule():
 
 
 def scan(job):
-    path, want, spots = job
+    path, spots = job
     leave = []
-    outs, ins, city, rides = collections.Counter(), collections.Counter(), collections.Counter(), collections.defaultdict(list)
+    outs, ins, city = collections.Counter(), collections.Counter(), collections.Counter()
     with open(path, newline="") as fh:
         rd = csv.reader(fh)
         col = {c: i for i, c in enumerate(next(rd))}
@@ -76,17 +75,14 @@ def scan(job):
             dur = m2 - m + (1440 if b[:10] != d else 0)
             if i in spots and 0 < dur < 180:
                 leave.append((i, d, m, dur, r[T] == "electric_bike", r[M] == "member"))
-            if d in want and i is not None and j is not None and i != j:
-                if 0 < dur < 120:
-                    rides[d].append([m, dur, i, j, int(r[T] == "electric_bike")])
-    return outs, ins, city, dict(rides), leave
+    return outs, ins, city, leave
 
 
 def metres(s, lon, lat):
     return math.hypot((s["lon"] - lon) * 88000, (s["lat"] - lat) * 111000)
 
 
-def study(days, outs, ins, rides, leave, games, around, busy):
+def study(days, outs, ins, leave, games, around, busy):
     past, ahead = [], [{k: g[k] for k in ("id", "team", "date", "start", "opp")} for g in games if not g["done"]]
     fare = lambda x: 1 + (.49 if x[4] else .19) * x[3]
     pay = collections.defaultdict(list)
@@ -114,7 +110,6 @@ def study(days, outs, ins, rides, leave, games, around, busy):
             if x[0] in near and end - 15 <= x[2] < end + 75:
                 if x[1] == d: pay[k, 1].append(x)
                 elif x[1] in base: pay[k, 0].append(x)
-        json.dump(sorted(rides[d]), open(os.path.join(OUT, "day-%s.json" % g["id"]), "w"), separators=(",", ":"))
         past.append(row)
     teams = {}
     for k, v in VENUES.items():
@@ -134,13 +129,13 @@ def study(days, outs, ins, rides, leave, games, around, busy):
 
 
 if __name__ == "__main__":
-    outs, ins, city, rides, leave = collections.Counter(), collections.Counter(), collections.Counter(), {}, []
+    outs, ins, city, leave = collections.Counter(), collections.Counter(), collections.Counter(), []
     games = schedule()
     GAMES = {g["date"] for g in games if g["done"]}
     around = {k: [i for i, s in enumerate(S) if metres(s, *v["c"]) <= v["r"]] for k, v in VENUES.items()}
     with Pool(min(3, len(sys.argv) - 1)) as p:
-        for o, i, c, r, l in p.imap_unordered(scan, [(f, GAMES | set(DAYS), set(sum(around.values(), []))) for f in sys.argv[1:]]):
-            outs.update(o); ins.update(i); city.update(c); rides.update(r); leave += l
+        for o, i, c, l in p.imap_unordered(scan, [(f, set(sum(around.values(), []))) for f in sys.argv[1:]]):
+            outs.update(o); ins.update(i); city.update(c); leave += l
     days = sorted({d for d, _ in city})
     events = []
     for (id_, date, title, text, place, lon, lat, rad, src, url) in EVENTS:
@@ -158,12 +153,10 @@ if __name__ == "__main__":
             e.update(c=[lon, lat], near=near, arr=[[arr(date, h) for h in range(24)], med(arr)], dep=[[dep(date, h) for h in range(24)], med(dep)])
         gain = [a - b for a, b in zip(*(e["dep"] if near else e["city"]))]
         e["peak"] = max(range(24), key=lambda h: gain[h]) if near else 9
-        rows = sorted(rides[date])
-        json.dump(rows, open(os.path.join(OUT, "day-%s.json" % id_), "w"), separators=(",", ":"))
         events.append(e)
-        print(date, title, "base", len(base), "city", e["total"], "stations", len(near), "rides", len(rows))
+        print(date, title, "base", len(base), "city", e["total"], "stations", len(near))
         if near:
             print("  arrivals", sum(e["arr"][0]), "vs", round(sum(e["arr"][1])), " by hour", [(h, a, b) for h, (a, b) in enumerate(zip(*e["arr"])) if a > 10 and a > 1.8 * b])
             print("  departs ", sum(e["dep"][0]), "vs", round(sum(e["dep"][1])), " by hour", [(h, a, b) for h, (a, b) in enumerate(zip(*e["dep"])) if a > 10 and a > 1.8 * b])
     json.dump(events, open(os.path.join(OUT, "events.json"), "w"), separators=(",", ":"), ensure_ascii=False)
-    study(days, outs, ins, rides, leave, games, around, GAMES)
+    study(days, outs, ins, leave, games, around, GAMES)

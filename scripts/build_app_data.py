@@ -282,7 +282,4 @@ def dump(name, o):
 dump("stations.json", S)
 dump("city.json", city)
 dump("hoods.json", dict(type="FeatureCollection", features=feats))
-for k in replay:
-    replay[k].sort()
-    dump(f"day-{k}.json", replay[k])
 print(rides, "rides", docked, "dock to dock |", n, "stations", collections.Counter(s["kind"] for s in S))
