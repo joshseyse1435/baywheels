@@ -25,11 +25,10 @@ export function sfNow() {
   return {day: p.weekday === 'Sat' ? 1 : p.weekday === 'Sun' ? 2 : 0, min: +p.hour * 60 + +p.minute};
 }
 export const DAYS = ['weekday', 'Saturday', 'Sunday'];
-export const KINDS = {
-  home: ['Homes', 'People leave from here in the morning', 'M3 11 12 4l9 7M6 10v9h12v-9M10 19v-5h4v5'],
-  work: ['Work', 'People ride here in the morning', 'M4 8h16v11H4zM9 8V5h6v3M4 13h16'],
-  transit: ['Transit', 'Next to BART, Caltrain or the ferry', 'M6 4h12v12H6zM6 11h12M9 20l1.5-4M15 20l-1.5-4M9 13.5h.01M15 13.5h.01'],
-  weekend: ['Weekend', 'Busier on weekends than weekdays', 'M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2'],
-  allday: ['All day', 'Steady both ways', 'M4 9h14l-4-4M20 15H6l4 4'],
+// Live filters: [label, tooltip, icon, what to count at a station, least that counts, list heading]
+export const NEEDS = {
+  ebikes: ['Has an e-bike', 'Stations with at least one electric bike', 'M13 3 6 13h5l-1 8 7-10h-5z', v => v.e, 1, 'Most e-bikes'],
+  bikes: ['4+ bikes', 'Stations with four or more bikes', 'M6 13a4 4 0 1 0 0 8 4 4 0 0 0 0-8M18 13a4 4 0 1 0 0 8 4 4 0 0 0 0-8M6 17l4-8h6l2 8M10 9l4 8M15 5h2l-1 4', v => v.b, 4, 'Plenty of bikes'],
+  docks: ['4+ open docks', 'Stations with room to return a bike', 'M6 4v16M6 4h7a4.5 4.5 0 0 1 0 9H6', v => v.d, 4, 'Most open docks'],
 };
 export const OPC = {Lyft: '#f29bd0', Lime: '#a6e05c', Spin: '#ff8a4c', Jump: '#e4574f', Bird: '#9fb4b3', Revel: '#6fa8dc', Skip: '#d9c36a'};
