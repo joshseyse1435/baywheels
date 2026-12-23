@@ -25,10 +25,18 @@ async function docks() {
   for (const s of status.stations) if (id.has(s.station_id) && s.is_installed && s.is_renting) o[id.get(s.station_id)] = [s.num_bikes_available, s.num_docks_available];
   return [o, count(free.bikes.filter(b => !b.is_disabled && !b.is_reserved && b.lat > 37.70 && b.lat < 37.84 && b.lon > -122.52 && b.lon < -122.35).map(b => [b.lon, b.lat]))];
 }
+// Lyft's listed prices, saved only when they change, to catch any game day pricing.
+async function prices(dir, when) {
+  const now = Object.fromEntries((await get('system_pricing_plans')).plans.map(p => [p.plan_id, [+p.price, p.per_min_pricing?.[0]?.rate ?? null]])), f = join(dir, 'prices.json');
+  const log = await readFile(f, 'utf8').then(JSON.parse).catch(e => { if (e.code === 'ENOENT') return {changes: []}; throw e; });
+  if (JSON.stringify(log.changes.at(-1)?.[1]) !== JSON.stringify(now)) log.changes.push([when, now]);
+  log.checked = when; log.checks = (log.checks || 0) + 1;
+  await writeFile(f + '.tmp', JSON.stringify(log)); await rename(f + '.tmp', f);
+}
 export async function record(dir) {
   const p = Object.fromEntries(new Intl.DateTimeFormat('en-CA', {timeZone: 'America/Los_Angeles', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23'})
     .formatToParts(new Date()).map(x => [x.type, x.value])), day = `${p.year}-${p.month}-${p.day}`, min = p.hour * 60 + +p.minute;
-  const done = await Promise.allSettled([read().then(d => add(join(dir, 'scooters'), day, [min, count(d.scooters)])), docks().then(d => add(join(dir, 'docks'), day, [min, ...d]))]);
+  const done = await Promise.allSettled([read().then(d => add(join(dir, 'scooters'), day, [min, count(d.scooters)])), docks().then(d => add(join(dir, 'docks'), day, [min, ...d])), prices(dir, day + ' ' + p.hour + ':' + p.minute)]);
   for (const x of done) if (x.status === 'rejected') console.error('Recording skipped:', x.reason.message);
   return done.every(x => x.status === 'fulfilled');
 }

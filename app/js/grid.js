@@ -13,8 +13,3 @@ export function count(scooters) {
   for (const [lon, lat] of scooters) { const k = cell(lon, lat); o[k] = (o[k] || 0) + 1; }
   return o;
 }
-export function outline(id) {
-  const [x, y] = centre(id), a = DX / 2, b = DY / 2;
-  return [[[x - a, y - b], [x + a, y - b], [x + a, y + b], [x - a, y + b], [x - a, y - b]]];
-}
-export const allCells = () => Array.from({length: 64}, (_, r) => Array.from({length: 62}, (_, c) => r + '.' + c)).flat();

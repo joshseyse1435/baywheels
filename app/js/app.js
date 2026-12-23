@@ -3,10 +3,10 @@ import {dayCurve} from './charts.js';
 import {hoodFinder, liveScooters, loadHistory, same, miles, level, recorded, span, total, frame} from './scooters.js';
 import {loadDocks, docksAt} from './docks.js';
 import {forecast, chance} from './forecast.js';
-import {gapCells, gaps} from './gaps.js';
-import {centre} from './grid.js';
+import {makeScene, groundFrom, seaLevel, TALL} from './scene.js';
+import {teamPanel, gamePanel, gameTitle} from './games.js';
 import {compare, advice, price} from './trip.js';
-import {eventsPage, cityPage, aboutPage} from './city.js';
+import {cityPage, aboutPage} from './city.js';
 
 const GBFS = 'https://gbfs.lyft.com/gbfs/2.3/bay/en/';
 const COL = {empty: '#ff5a36', low: '#ffc24b', ok: '#54e0b5', full: '#8fb4ff', out: '#ff8a4c', in: '#8fb4ff', even: '#c9d6d2', off: '#5b7475'};
@@ -14,7 +14,7 @@ const SF = [[-122.517, 37.706], [-122.355, 37.835]];
 const wide = () => innerWidth > 860, calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const json = (u, o) => fetch(u, o).then(r => { if (!r.ok) throw new Error(r.status); return r.json(); });
 
-const [S, city, hoods, events, style] = await Promise.all([json('data/stations.json'), json('data/city.json'), json('data/hoods.json'), json('data/events.json'),
+const [S, city, hoods, events, G, dem, style] = await Promise.all([json('data/stations.json'), json('data/city.json'), json('data/hoods.json'), json('data/events.json'), json('data/games.json'), json('data/ground.json'),
   json('https://tiles.openfreemap.org/styles/dark')]).catch(e => { $('now').textContent = 'The map could not load. Check your connection and refresh.'; throw e; });
 const byId = new Map(S.map((s, i) => [s.id, i]));
 S.forEach((s, i) => { s.i = i; s.name = s.name.replace(/ - Two Segments$/, ''); s.pos = [s.lon, s.lat]; });
@@ -23,11 +23,11 @@ hoods.features.forEach((f, i) => { H[i].i = i; H[i].c = f.properties.c; });
 
 const hoodOf = hoodFinder(hoods.features);
 let scoots = null, scootAt = 0, scootFail = false, historyAt = 0;
-const st = {mode: 'bike', minMiles: 0, scoot: null, live: true, ...sfNow(), need: null, reports: false, what: 'complaints', op: 'Lime', sel: null, hood: null, trip: null, event: null, pin: null, playing: false};
+const st = {mode: 'bike', minMiles: 0, scoot: null, live: true, ...sfNow(), need: null, reports: false, what: 'complaints', op: 'Lime', sel: null, hood: null, trip: null, event: null, view: 'change', team: 'gs', pin: null, playing: false};
 const scootMode = () => st.mode === 'scoot';
-const bikeMode = () => st.mode === 'bike', gapMode = () => st.mode === 'gaps', recMode = () => scootMode() || gapMode();   // recMode: past times come from our recordings
-const HASH = {bike: '', scoot: '#scooters', trip: '#trip', gaps: '#gaps'};
-const home = () => { const t = HASH[st.mode]; if (location.hash === t) { st.scoot = null; route(); } else location.hash = t; };
+const bikeMode = () => st.mode === 'bike' || st.mode === 'event', eventMode = () => st.mode === 'event';
+const HASH = {bike: '', scoot: '#scooters', trip: '#trip', event: '#events'};
+const home = () => { const t = st.event ? '#e=' + st.event.id : HASH[st.mode]; if (location.hash === t) { st.scoot = null; route(); } else location.hash = t; };
 let live = null, liveAt = 0, liveFail = false, loose = [], ready = false;
 
 // ---------- map ----------
@@ -40,116 +40,113 @@ for (const l of style.layers) {
   else if (l.type === 'line' && l['source-layer'] === 'transportation') l.paint['line-color'] = /major|motorway/.test(l.id) ? '#24494e' : '#183a3e';
   else if (l.type === 'symbol') { l.paint['text-color'] = '#8ca5a4'; l.paint['text-halo-color'] = '#0a1c1f'; }
 }
-const map = new maplibregl.Map({container: 'map', style, bounds: SF, fitBoundsOptions: {padding: wide() ? 30 : 10}, minZoom: 10, maxZoom: 18, pitch: 0,
+seaLevel(maplibregl);
+const ground = groundFrom(dem), HOME = () => ({center: wide() ? [-122.4165, 37.7815] : [-122.422, 37.776], zoom: wide() ? 13 : 11.9, pitch: 64, bearing: 32});
+const map = new maplibregl.Map({container: 'map', style, ...HOME(), minZoom: 10.5, maxZoom: 18, maxPitch: 78, antialias: true,
   maxBounds: [[-122.75, 37.6], [-122.1, 37.95]], attributionControl: false});
+const scene = makeScene(map, ground);
 map.addControl(new maplibregl.AttributionControl({compact: false}));
-map.addControl(new maplibregl.NavigationControl({showCompass: false}), 'bottom-right');
-const whole = () => map.fitBounds(SF, {padding: wide() ? 24 : 8, pitch: 0, bearing: 0, duration: calm ? 0 : 900});
+map.addControl(new maplibregl.NavigationControl({visualizePitch: true}), 'bottom-right');
+const whole = () => map.easeTo({...HOME(), duration: calm ? 0 : 1400});
 map.addControl({onAdd() {
   const d = document.createElement('div'); d.className = 'maplibregl-ctrl maplibregl-ctrl-group home';
-  d.innerHTML = '<button type="button" aria-label="Show the whole city" title="Show the whole city"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button><button type="button" class="near" aria-label="Near me"><svg viewBox="0 0 24 24"><path d="M12 2v4M12 18v4M2 12h4M18 12h4M18 12a6 6 0 1 1-12 0 6 6 0 0 1 12 0z"/></svg></button>';
-  d.firstChild.onclick = whole; d.lastChild.onclick = () => $('nearme').click(); return this.el = d;
+  d.innerHTML = '<button type="button" aria-label="Show the whole city" title="Show the whole city"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button><button type="button" aria-label="Turn the map" title="Turn the map"><svg viewBox="0 0 24 24"><path d="M20 12a8 5 0 1 1-3-3.900M17 4v4.200h-4"/></svg></button><button type="button" class="near" aria-label="Near me"><svg viewBox="0 0 24 24"><path d="M12 2v4M12 18v4M2 12h4M18 12h4M18 12a6 6 0 1 1-12 0 6 6 0 0 1 12 0z"/></svg></button>';
+  const [a, b, c] = d.children;
+  a.onclick = whole; b.onclick = () => map.easeTo({bearing: map.getBearing() + 60, pitch: Math.max(map.getPitch(), 55), duration: calm ? 0 : 1600}); c.onclick = () => $('nearme').click(); return this.el = d;
 }, onRemove() { this.el.remove(); }}, 'bottom-right');
 const fc = features => ({type: 'FeatureCollection', features});
 const pt = (c, properties, id) => ({type: 'Feature', id, properties, geometry: {type: 'Point', coordinates: c}});
 
-map.once('style.load', () => {   // not 'load': our dots must appear even if the background map's server is down
-  const label = style.layers.find(l => l.type === 'symbol')?.id;
+map.once('style.load', () => {   // not 'load': our towers must appear even if the background map's server is down
+  const label = style.layers.find(l => l.type === 'symbol')?.id, road = style.layers.find(l => l['source-layer'] === 'transportation')?.id;
+  const relief = {type: 'raster-dem', tiles: ['dem://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png'], encoding: 'terrarium', tileSize: 256, maxzoom: 13, bounds: [-122.85, 37.45, -122.0, 38.05], attribution: '<a href="https://registry.opendata.aws/terrain-tiles/">Terrain Tiles</a>'};
+  map.addSource('dem', relief); map.addSource('shade', relief);
+  map.setTerrain({source: 'dem', exaggeration: TALL});
+  map.addLayer({id: 'relief', type: 'hillshade', source: 'shade', paint: {'hillshade-shadow-color': '#030d10', 'hillshade-highlight-color': '#3d7a78', 'hillshade-accent-color': '#0a2023', 'hillshade-exaggeration': .55}}, road);
+  map.setSky({'sky-color': '#0a2230', 'horizon-color': '#4d7f86', 'fog-color': '#1a3d45', 'fog-ground-blend': .72, 'horizon-fog-blend': .7, 'sky-horizon-blend': .9, 'atmosphere-blend': 0});
+  map.setLight({anchor: 'map', position: [1.3, 215, 45], color: '#d5f2ec', intensity: .5});
   map.addSource('hoods', {type: 'geojson', data: hoods});
-  map.addLayer({id: 'hood-fill', type: 'fill', source: 'hoods', paint: {'fill-color': '#1d4a4b', 'fill-opacity': ['case', ['boolean', ['feature-state', 'on'], false], .5, .16]}}, label);
-  map.addLayer({id: 'hood-line', type: 'line', source: 'hoods', paint: {'line-color': '#3b6a6c', 'line-width': ['case', ['boolean', ['feature-state', 'on'], false], 2, .6]}}, label);
-  map.addLayer({id: 'b3d', type: 'fill-extrusion', source: 'openmaptiles', 'source-layer': 'building', minzoom: 14.2, paint: {
-    'fill-extrusion-color': '#1b4046', 'fill-extrusion-opacity': .75, 'fill-extrusion-height': ['coalesce', ['get', 'render_height'], 6], 'fill-extrusion-base': ['coalesce', ['get', 'render_min_height'], 0]}}, label);
-  for (const id of ['gaps', 'walks', 'lines', 'loose', 'stations']) map.addSource(id, {type: 'geojson', data: fc([])});
-  map.addLayer({id: 'gaps', type: 'fill', source: 'gaps', paint: {'fill-color': ['get', 'c'], 'fill-opacity': ['get', 'o'], 'fill-antialias': false}}, label);
+  map.addLayer({id: 'hood-fill', type: 'fill', source: 'hoods', paint: {'fill-color': '#2a6a69', 'fill-opacity': ['case', ['boolean', ['feature-state', 'on'], false], .5, .05]}}, label);
+  map.addLayer({id: 'hood-line', type: 'line', source: 'hoods', paint: {'line-color': '#4b8284', 'line-width': ['case', ['boolean', ['feature-state', 'on'], false], 2.5, .5]}}, label);
+  for (const id of ['walks', 'lines', 'stations']) map.addSource(id, {type: 'geojson', data: fc([])});
   map.addLayer({id: 'walks', type: 'line', source: 'walks', layout: {'line-cap': 'round'}, paint: {'line-color': '#edf3f0', 'line-width': 3, 'line-dasharray': [.1, 2]}});
-  map.addLayer({id: 'lines', type: 'line', source: 'lines', layout: {'line-cap': 'round'}, paint: {'line-color': ['get', 'c'], 'line-width': ['get', 'w'], 'line-opacity': .85}});
-  map.addLayer({id: 'loose', type: 'circle', source: 'loose', paint: {'circle-color': '#edf3f0', 'circle-opacity': .6, 'circle-radius': ['interpolate', ['linear'], ['zoom'], 11, .9, 16, 4]}});
-  const r = k => ['interpolate', ['exponential', 1.5], ['zoom'], 11, ['*', ['get', 'r'], k], 16, ['*', ['get', 'r'], 3.4 * k]];
-  map.addLayer({id: 'glow', type: 'circle', source: 'stations', paint: {'circle-color': ['get', 'c'], 'circle-radius': r(3), 'circle-blur': 1, 'circle-opacity': ['*', ['get', 'o'], .34]}});
-  map.addLayer({id: 'dots', type: 'circle', source: 'stations', paint: {'circle-color': ['case', ['get', 'ring'], '#0a1c1f', ['get', 'c']], 'circle-radius': r(1),
-    'circle-opacity': ['get', 'o'], 'circle-stroke-color': ['case', ['get', 'sel'], '#ffffff', ['get', 'c']], 'circle-stroke-opacity': ['get', 'o'], 'circle-stroke-width': ['case', ['get', 'sel'], 3, ['get', 'ring'], 1.6, 0]}});
-  map.addLayer({id: 'names', type: 'symbol', source: 'stations', minzoom: 14.3, layout: {'text-field': ['get', 'name'], 'text-size': 12.5, 'text-offset': [0, 1.3], 'text-anchor': 'top', 'text-font': ['Noto Sans Regular'], 'text-optional': true},
-    paint: {'text-color': '#edf3f0', 'text-halo-color': '#0a1c1f', 'text-halo-width': 1.4, 'text-opacity': ['get', 'o']}});
-  for (const l of ['dots', 'hood-fill']) {
-    map.on('mouseenter', l, () => map.getCanvas().style.cursor = 'pointer');
-    map.on('mouseleave', l, () => map.getCanvas().style.cursor = '');
-  }
+  map.addLayer({id: 'lines', type: 'line', source: 'lines', layout: {'line-cap': 'round', 'line-join': 'round'}, paint: {'line-color': ['get', 'c'], 'line-width': ['get', 'w']}});
+  // far away: only tall buildings, from our own file. Closer in: every building, from the map tiles.
+  const wall = (h, min) => ({'fill-extrusion-color': ['interpolate', ['linear'], h, 0, '#1a4147', 50, '#2a656b', 120, '#4b979b', 260, '#8fd6d3'], 'fill-extrusion-opacity': .93, 'fill-extrusion-height': h, 'fill-extrusion-base': min, 'fill-extrusion-vertical-gradient': true});
+  map.addSource('towers', {type: 'geojson', data: fc([])});
+  map.addLayer({id: 'towers', type: 'fill-extrusion', source: 'towers', maxzoom: 14, paint: wall(['get', 'h'], ['get', 'b'])});
+  map.addLayer({id: 'b3d', type: 'fill-extrusion', source: 'openmaptiles', 'source-layer': 'building', minzoom: 14, paint: wall(['coalesce', ['get', 'render_height'], 6], ['coalesce', ['get', 'render_min_height'], 0])});
+  json('data/towers.json').then(t => map.getSource('towers').setData(fc(t.map(([h, b, ring]) => ({type: 'Feature', properties: {h, b}, geometry: {type: 'Polygon', coordinates: [[...ring, ring[0]]]}}))))).catch(() => {});
+  const lift = {'fill-extrusion-color': '#1d4a4b', 'fill-extrusion-height': 0, 'fill-extrusion-opacity': .82};
+  map.addLayer({id: 'hood-up', type: 'fill-extrusion', source: 'hoods', layout: {visibility: 'none'}, paint: lift});
+  map.addLayer(scene.layer);
+  map.addLayer({id: 'names', type: 'symbol', source: 'stations', minzoom: 14.6, layout: {'text-field': ['get', 'name'], 'text-size': 12.5, 'text-offset': [0, .8], 'text-anchor': 'top', 'text-font': ['Noto Sans Regular'], 'text-optional': true},
+    paint: {'text-color': '#edf3f0', 'text-halo-color': '#0a1c1f', 'text-halo-width': 1.4}});
+  let hover = 0;
+  map.on('mousemove', e => { if (performance.now() - hover < 50 || map.isMoving()) return; hover = performance.now(); map.getCanvas().style.cursor = scene.pick(e.point) ? 'pointer' : ''; });
   map.on('click', e => {
-    const p = e.point, box = [[p.x - 9, p.y - 9], [p.x + 9, p.y + 9]];
-    if (scootMode() && st.live && !st.reports) {
-      const hit = map.queryRenderedFeatures(box, {layers: ['scoots']}).map(f => shown[f.id]).sort((a, b) => metres(a.pos, e.lngLat.toArray()) - metres(b.pos, e.lngLat.toArray()))[0];
-      if (hit) return pickScooter(hit);
-    }
-    const near = st.reports || !bikeMode() ? [] : map.queryRenderedFeatures(box, {layers: ['dots']});
-    if (near.length) {
-      const best = near.map(f => S[f.id]).sort((a, b) => metres(a.pos, e.lngLat.toArray()) - metres(b.pos, e.lngLat.toArray()))[0];
-      location.hash = 's=' + best.id;
-    } else if (st.mode !== 'trip') {
-      const h = map.queryRenderedFeatures(p, {layers: ['hood-fill']})[0];
-      if (h) { st.scoot = null; location.hash = 'n=' + h.id; } else home();
-    }
+    const hit = st.reports || st.mode === 'trip' ? null : scene.pick(e.point);
+    if (hit?.scoot) return pickScooter(hit.scoot);
+    if (hit?.s != null) { location.hash = 's=' + S[hit.s].id; return; }
+    if (st.mode === 'trip') return;
+    const h = eventMode() ? null : map.queryRenderedFeatures(e.point, {layers: [st.reports ? 'hood-up' : 'hood-fill']})[0];
+    if (h) { st.scoot = null; location.hash = 'n=' + h.id; } else home();
   });
-  map.addSource('scoots', {type: 'geojson', data: fc([])});
-  map.addLayer({id: 'scoots', type: 'circle', source: 'scoots', layout: {'circle-sort-key': ['case', ['get', 'sel'], 1, 0]}, paint: {'circle-color': ['get', 'c'], 'circle-opacity': .92,
-    'circle-radius': ['interpolate', ['exponential', 1.4], ['zoom'], 11, ['case', ['get', 'sel'], 6, 1.7], 14, ['case', ['get', 'sel'], 9, 4.2], 17, ['case', ['get', 'sel'], 12, 8]],
-    'circle-stroke-color': ['case', ['get', 'sel'], '#ffffff', '#0a1c1f'], 'circle-stroke-width': ['interpolate', ['linear'], ['zoom'], 11, ['case', ['get', 'sel'], 3, 0], 14, ['case', ['get', 'sel'], 3, 1]]}});
-  map.on('mouseenter', 'scoots', () => map.getCanvas().style.cursor = 'pointer');
-  map.on('mouseleave', 'scoots', () => map.getCanvas().style.cursor = '');
   ready = true;
   route(); paint();
 });
 
 // ---------- what each station looks like at the chosen time ----------
-const flowAt = (s, k) => at((st.event?.f?.[s.i] || s.f[st.day])[k], st.min);
+const usual = (s, k) => at(s.f[st.day][k], st.min), flowAt = (s, k) => st.event?.f && st.view !== 'normal' ? at(st.event.f[s.i][k], st.min) : usual(s, k);
+const extra = s => flowAt(s, 0) + flowAt(s, 1) - usual(s, 0) - usual(s, 1);
+// k: color, h: tower height in metres, r: its radius
 function state(s) {
   if (st.live) {
     const v = live?.get(s.uuid);
-    if (!v || !v.on) return {k: 'off', r: 1.6};
-    return {k: !v.b ? 'empty' : !v.d ? 'full' : v.b <= 3 ? 'low' : 'ok', r: 2 + Math.sqrt(v.b) * .62};
+    if (!v || !v.on) return {k: 'off', h: 8, r: 14};
+    return {k: !v.b ? 'empty' : !v.d ? 'full' : v.b <= 3 ? 'low' : 'ok', h: v.b ? 16 + v.b * 10 : 16, r: 17};
   }
+  if (st.event && st.view === 'change') { const x = extra(s); return Math.abs(x) < 2 ? {k: 'off', h: 10, r: 15} : {k: x > 0 ? 'out' : 'in', h: 20 + Math.abs(x) * 24, r: 18}; }
   const o = flowAt(s, 0), i = flowAt(s, 1), sum = o + i, bal = sum ? (i - o) / sum : 0;
-  return {k: sum < .3 ? 'off' : bal > .15 ? 'in' : bal < -.15 ? 'out' : 'even', r: 1.4 + Math.sqrt(sum) * .95};
+  return {k: sum < .3 ? 'off' : bal > .15 ? 'in' : bal < -.15 ? 'out' : 'even', h: 10 + sum * 16, r: sum < .3 ? 11 : 17};
 }
 // Does a station have what the chosen filter asks for?
 const meets = s => { if (!st.need || !st.live) return true; const v = live?.get(s.uuid), n = NEEDS[st.need]; return !!v?.on && n[3](v) >= n[4]; };
-let lastPaint = 0, shown = [];
+let lastPaint = 0, up3d = '';
 function paint() {
   if (!ready) return;
   lastPaint = performance.now();
-  map.getSource('gaps').setData(fc(gapMode() ? gapNow().map((k, i) => ({type: 'Feature', properties: {c: GAP[k][0], o: GAP[k][1]}, geometry: {type: 'Polygon', coordinates: cellsOf()[i].ring}})) : []));
+  let cols = [], names = [];
   if (st.mode === 'trip') {
-    const o = st.trip?.opts.find(x => x.kind === st.trip.pick && !x.none), stop = (s, i) => pt(s.pos, {c: RIDE[o.kind][1], r: 5, o: 1, ring: false, sel: true, name: s.name}, i), dot = (p, name, i) => pt(p, {c: '#edf3f0', r: 4, o: 1, ring: false, sel: false, name}, i);
-    map.getSource('stations').setData(fc(o ? [o.start && stop(o.start, o.start.i), o.end && stop(o.end, o.end.i), o.scoot && stop({pos: o.on, name: 'Lime scooter'}, 9999), dot(st.trip.from, 'Start', 9998), dot(st.trip.to, 'Destination', 9997)].filter(Boolean) : []));
-    map.getSource('scoots').setData(fc([]));
-  } else if (gapMode()) {
-    map.getSource('stations').setData(fc([])); map.getSource('scoots').setData(fc([]));
-  } else if (scootMode()) {
-    shown = st.live && !st.reports && scoots ? scoots.filter(s => miles(s) >= st.minMiles) : [];
-    if (st.scoot && !shown.includes(st.scoot)) shown.push(st.scoot);
-    map.getSource('scoots').setData(fc(shown.map((s, i) => pt(s.pos, {c: COL[level(s)], sel: s === st.scoot}, i))));
-    const f = st.live || st.reports ? null : frame(st.day, st.min);
-    map.getSource('stations').setData(fc(f ? f.list.map((c, i) => pt(c.pos, {c: COL[c.d == null || Math.abs(c.d) < .75 ? 'even' : c.d > 0 ? 'in' : 'out'], r: 1 + Math.sqrt(c.n) * 1.25, o: 1, ring: false, sel: false, name: ''}, i)) : []));
-  } else map.getSource('scoots').setData(fc([])), map.getSource('stations').setData(fc(st.reports ? [] : S.map(s => {
-    const v = state(s), on = meets(s), sel = st.sel === s.i;
-    return pt(s.pos, {c: COL[v.k], r: v.r + (sel ? 1.5 : 0), o: on || sel ? 1 : .1, ring: v.k === 'empty', sel, name: s.name}, s.i);
-  })));
-  map.getSource('loose').setData(fc(st.live && !st.reports && (!st.need || st.need === 'ebikes') && bikeMode() ? loose.map(p => pt(p, {})) : []));
-  if (st.reports) {
-    const rows = city[st.what].hoods, max = Math.max(...rows.map(r => r[st.op]));
-    map.setPaintProperty('hood-fill', 'fill-color', ['interpolate', ['linear'], ['at', ['id'], ['literal', rows.map(r => Math.sqrt(r[st.op] / (max || 1)))]], 0, '#12302f', 1, OPC[st.op]]);
-    map.setPaintProperty('hood-fill', 'fill-opacity', .72);
+    const o = st.trip?.opts.find(x => x.kind === st.trip.pick && !x.none), add = (key, pos, name, c, h) => { cols.push({key, pos, h, r: 20, c, dumb: true}); names.push(pt(pos, {name})); };
+    if (o) { const c = RIDE[o.kind][1]; if (o.start) add('a', o.start.pos, o.start.name, c, 170); if (o.scoot) add('a', o.on, 'Lime scooter', c, 170); if (o.end) add('b', o.end.pos, o.end.name, c, 170); add('f', st.trip.from, 'Start', '#edf3f0', 90); add('t', st.trip.to, 'Destination', '#edf3f0', 90); }
+  } else if (st.reports) cols = [];
+  else if (scootMode()) {
+    if (st.live) {
+      const list = scoots ? scoots.filter(s => miles(s) >= st.minMiles) : [];
+      if (st.scoot && !list.includes(st.scoot)) list.push(st.scoot);
+      cols = list.map(s => ({key: s.pos.join(), scoot: s, pos: s.pos, h: (14 + miles(s) * 5) * (s === st.scoot ? 2.5 : 1), r: s === st.scoot ? 17 : 10, c: s === st.scoot ? '#ffffff' : COL[level(s)]}));
+    } else cols = (frame(st.day, st.min)?.list || []).map(c => ({key: c.pos.join(), pos: c.pos, dumb: true, h: 8 + c.n * 20, r: 55, c: COL[c.d == null || Math.abs(c.d) < .75 ? 'even' : c.d > 0 ? 'in' : 'out']}));
   } else {
-    map.setPaintProperty('hood-fill', 'fill-color', '#1d4a4b');
-    map.setPaintProperty('hood-fill', 'fill-opacity', ['case', ['boolean', ['feature-state', 'on'], false], .5, .16]);
+    cols = S.map(s => { const v = state(s), sel = st.sel === s.i, on = sel || meets(s); return {key: s.i, s: s.i, pos: s.pos, h: on ? v.h : 6, r: sel ? 24 : on ? v.r : 11, c: sel ? '#ffffff' : on ? COL[v.k] : '#33595c'}; });
+    names = S.filter(meets).map(s => pt(s.pos, {name: s.name}));
+    if (st.live && (!st.need || st.need === 'ebikes')) cols.push(...loose.map(p => ({key: p.join(), pos: p, dumb: true, h: 12, r: 5, c: '#8fb0ad'})));
+  }
+  scene.columns(cols); map.getSource('stations').setData(fc(names));
+  const key = st.reports ? st.op + st.what : '';
+  if (key !== up3d) {   // reports: raise each neighborhood by its count
+    up3d = key; map.setLayoutProperty('hood-up', 'visibility', key ? 'visible' : 'none');
+    if (key) {
+      const rows = city[st.what].hoods, max = Math.max(...rows.map(r => r[st.op])) || 1, of = f => ['at', ['id'], ['literal', rows.map(r => f(r[st.op] / max))]];
+      map.setPaintProperty('hood-up', 'fill-extrusion-color', ['interpolate', ['linear'], of(Math.sqrt), 0, '#1a4146', 1, OPC[st.op]]);
+      map.setPaintProperty('hood-up', 'fill-extrusion-height', of(v => 40 + v * 1500));
+    }
   }
 }
-function arc(a, b, bow = .16) {
-  const k = Math.cos(37.77 * Math.PI / 180), dx = (b[0] - a[0]) * k, dy = b[1] - a[1];
-  const c = [(a[0] + b[0]) / 2 - dy * bow / k, (a[1] + b[1]) / 2 + dx * bow];
-  return u => [(1 - u) ** 2 * a[0] + 2 * u * (1 - u) * c[0] + u * u * b[0], (1 - u) ** 2 * a[1] + 2 * u * (1 - u) * c[1] + u * u * b[1]];
-}
-const line = (a, b, c, w) => { const f = arc(a, b); return {type: 'Feature', properties: {c, w}, geometry: {type: 'LineString', coordinates: Array.from({length: 25}, (_, i) => f(i / 24))}}; };
+const line = (a, b, c, w) => ({a, b, c, w});
+// Arcs fly over the city; a trip's real street route is drawn on the ground.
+const setArcs = l => ready && scene.arcs([...l, ...beams()]);
+const beams = () => !eventMode() ? [] : st.event ? (st.event.c ? [{at: st.event.c, c: '#ffc24b', w: 13, tall: 1500}] : []) : Object.entries(G.teams).map(([k, t]) => ({at: t.c, c: k === st.team ? '#ffc24b' : '#7fa3a0', w: k === st.team ? 13 : 6, tall: 1500}));
 const setLines = l => ready && map.getSource('lines').setData(fc(l));
 
 // ---------- live feed ----------
@@ -160,11 +157,11 @@ async function pollScooters() {
     scoots = d.list; scootAt = d.at; scootFail = false;
     if (st.scoot) { const s = same(scoots, st.scoot); if (s) st.scoot = s; else st.scoot.gone = true; }
   } catch { scootFail = true; }
-  if (recMode() && Date.now() - historyAt > 290000) {
-    const r = await Promise.allSettled([loadHistory(hoodOf), loadDocks()]);
+  if (scootMode() && Date.now() - historyAt > 290000) {
+    const r = await Promise.allSettled([loadHistory(hoodOf)]);
     historyAt = Date.now() - (r.some(x => x.status === 'rejected') ? 235000 : 0);   // nothing yet: look again in a minute
   }
-  if (!recMode()) return;
+  if (!scootMode()) return;
   if (st.live) Object.assign(st, sfNow());
   if (st.live || !st.playing) refresh();
 }
@@ -191,9 +188,9 @@ function panel() {
     h = `<p class="lead">${num(total)} ${st.op === 'Lyft' ? 'Lyft bike' : st.op + ' scooter'} ${st.what} in the 12 months to ${new Date(src.until + '-15T12:00').toLocaleDateString('en-US', {month: 'long', year: 'numeric'})}.</p>
       <h3>Most ${st.what}</h3><ul class="list">${rows.map(([x, v]) => go('n=' + x.i, x.name, `${num(v / total * 100)}% of the city’s total`, num(v), OPC[st.op])).join('')}</ul>`;
   } else if (st.mode === 'trip') h = '';
-  else if (gapMode()) h = gapPanel();
   else if (scootMode()) h = scootPanel();
   else if (st.event) h = eventPanel();
+  else if (eventMode()) h = teamPanel(st.team, G, events, {date: sfDate(), min: sfNow().min, near: nearVenue(), days: baseDays});
   else if (st.live) {
     if (!live) h = `<p class="lead">${liveFail ? 'The live feed isn’t answering. Trying again every minute. Typical days still work below.' : 'Counting bikes…'}</p>`;
     else {
@@ -218,53 +215,18 @@ function panel() {
   }
   $('now').innerHTML = h;
 }
+const sfDate = () => new Intl.DateTimeFormat('en-CA', {timeZone: 'America/Los_Angeles'}).format(new Date());
+const baseDays = Object.fromEntries(Object.keys(G.teams).map(k => [k, G.past.filter(g => g.team === k && !g.rain).reduce((n, g) => n + g.base, 0)]));
+const nearVenue = () => live && G.teams[st.team] ? G.teams[st.team].near.map(i => live.get(S[i].uuid)).filter(v => v?.on).reduce((n, v) => ({b: n.b + v.b, d: n.d + v.d}), {b: 0, d: 0}) : null;
 function eventPanel() {
-  const e = st.event, h = Math.floor(st.min / 60), net = e.f ? S.map(s => [s, flowAt(s, 1) - flowAt(s, 0)]).sort((a, b) => b[1] - a[1]) : [];
-  const row = ([s, v]) => go('s=' + s.id, s.name, H[s.hood].name, (v > 0 ? '+' : '−') + Math.abs(v).toFixed(0), COL[v > 0 ? 'in' : 'out']);
-  const up = net.filter(x => x[1] >= 1).slice(0, 5), down = net.filter(x => x[1] <= -1).slice(-5).reverse();
-  return `<h2>${esc(e.title)}</h2><p style="margin:6px 0 14px">${esc(e.text)}</p>
-    <p class="lead">In the ${clock(h * 60)} hour, people started ${num(e.city[0][h])} rides. A normal ${e.dow} has about ${num(e.city[1][h])}.</p>
-    ${up.length ? `<h3>Filling up</h3><ul class="list">${up.map(row).join('')}</ul>` : ''}${down.length ? `<h3>Emptying out</h3><ul class="list">${down.map(row).join('')}</ul>` : ''}
-    <p class="note">Bikes gained or lost per hour that day, from rides between docks. <a href="#events">All events</a></p>`;
-}
-// ---------- gaps: places with nothing to ride nearby ----------
-const GAP = {none: ['#ff5a36', .62], bike: ['#8fb4ff', .4], scoot: ['#a6e05c', .34], both: ['#54e0b5', .1]};
-const PARKS = new Set(['Golden Gate Park', 'McLaren Park', 'Lincoln Park']);
-const cellsOf = () => gapCells(hoodOf);
-let gapMemo = {};
-function gapNow() {
-  const key = st.live ? 'live' + liveAt + '/' + scootAt : st.day + '/' + Math.round(st.min / 5);
-  if (gapMemo.key === key) return gapMemo.v;
-  let bikes, sc;
-  if (st.live) {
-    if (!live || !scoots) return cellsOf().map(() => 'both');
-    bikes = [...S.filter(s => live.get(s.uuid)?.on && live.get(s.uuid).b).map(s => s.pos), ...loose]; sc = scoots.map(s => s.pos);
-  } else {
-    const d = docksAt(st.day, st.min), f = frame(st.day, st.min);
-    if (!d || !f) return cellsOf().map(() => 'both');
-    const mean = a => a.reduce((n, x) => n + x, 0) / a.length, spots = {};
-    d.loose.forEach(c => { for (const k in c) spots[k] = (spots[k] || 0) + c[k] / d.days; });
-    bikes = [...S.filter(s => { const b = d.bikes(s.id); return b.length && mean(b) >= .5; }).map(s => s.pos), ...Object.keys(spots).filter(k => spots[k] >= .5).map(centre)];
-    sc = f.list.filter(c => c.n >= .5).map(c => c.pos);
-  }
-  return (gapMemo = {key, v: gaps(cellsOf(), bikes, sc)}).v;
-}
-const gapReady = () => st.live ? live && scoots : docksAt(st.day, st.min) && frame(st.day, st.min);
-function gapPanel() {
-  if (!gapReady()) return st.live ? `<p class="lead">${liveFail || scootFail ? 'One of the live feeds isn’t answering. Trying again every minute.' : 'Measuring gaps…'}</p>`
-    : `<p class="lead">Nothing recorded for ${clock(st.min)} on a ${DAYS[st.day]} yet.</p><p class="note">Past bike and scooter positions aren’t published, so this fills in as Fogline records them.</p>`;
-  const g = gapNow(), by = H.map(() => ({n: 0, none: 0})), all = {none: 0, bike: 0, scoot: 0, both: 0};
-  g.forEach((k, i) => { all[k]++; const b = by[cellsOf()[i].hood]; b.n++; if (k === 'none') b.none++; });
-  const p = k => num(all[k] / g.length * 100) + '%', worst = H.map(h => [h, by[h.i].none / (by[h.i].n || 1)]).filter(([h, v]) => v >= .05 && !PARKS.has(h.name) && by[h.i].n > 5).sort((a, b) => b[1] - a[1]).slice(0, 8);
-  return `<p class="lead">${p('none')} of San Francisco has no bike and no scooter within about a 5 minute walk${st.live ? ' right now' : ` around ${clock(st.min)} on a ${DAYS[st.day]}`}.</p>
-    <p>Only scooters reach ${p('scoot')}, only bikes reach ${p('bike')}, and both reach ${p('both')}.</p>
-    ${worst.length ? `<h3>Biggest gaps</h3><ul class="list">${worst.map(([h, v]) => go('n=' + h.i, h.name, 'of the neighborhood has neither', num(v * 100) + '%', COL.empty)).join('')}</ul>` : ''}
-    <p class="note">Measured by land area, so parks and hillsides count. The list leaves out the biggest parks. Lyft and Lime data.</p>`;
-}
-function gapCard(h) {
-  const g = gapNow(), mine = g.filter((_, i) => cellsOf()[i].hood === h.i), v = S.filter(s => s.hood === h.i).map(s => live?.get(s.uuid)).filter(x => x?.on);
-  return `<h2>${esc(h.name)}</h2><p class="sub">Bikes and scooters together</p><div class="counts"><div><b>${num(v.reduce((n, x) => n + x.b, 0))}</b>docked bikes now</div><div><b>${num(scoots?.filter(s => s.hood === h.i).length || 0)}</b>scooters now</div><div><b>${num(mine.filter(k => k === 'none').length / (mine.length || 1) * 100)}%</b>has neither</div></div>
-    <div class="acts"><button class="primary" data-from>Get there from here</button></div>`;
+  const e = st.event, h = Math.floor(st.min / 60), diff = e.f ? S.map(s => [s, at(e.f[s.i][0], st.min) + at(e.f[s.i][1], st.min) - usual(s, 0) - usual(s, 1)]).sort((a, b) => b[1] - a[1]) : [];
+  const row = ([s, v]) => go('s=' + s.id, s.name, H[s.hood].name, (v > 0 ? '+' : '−') + Math.abs(v).toFixed(0), COL[v > 0 ? 'out' : 'in']);
+  const up = diff.filter(x => x[1] >= 3).slice(0, 5), down = diff.filter(x => x[1] <= -3).slice(-3).reverse();
+  const moved = `${up.length ? `<h3>Busier than normal</h3><ul class="list">${up.map(row).join('')}</ul>` : ''}${down.length ? `<h3>Quieter than normal</h3><ul class="list">${down.map(row).join('')}</ul>` : ''}`;
+  if (e.start) return gamePanel(e, st.min, moved);
+  return `<a class="back" href="#events">All events</a><h2>${esc(e.title)}</h2><p style="margin:6px 0 14px">${esc(e.text)}${e.src ? ` <a href="${e.url}" target="_blank" rel="noopener">${esc(e.src)}</a>` : ''}</p>
+    <p class="lead">In the ${clock(h * 60)} hour, people started ${num(e.city[0][h])} rides. A normal ${e.dow} has about ${num(e.city[1][h])}.</p>${moved}
+    <p class="note">Rides that started or ended there per hour, compared with a typical ${DAYS[st.day]}.</p>`;
 }
 const since = t => new Date(t * 1000).toLocaleTimeString('en-US', {hour: 'numeric', minute: '2-digit', timeZone: 'America/Los_Angeles'});
 let listed = [];
@@ -293,7 +255,7 @@ function scootPanel() {
 function pickScooter(s) {
   st.scoot = s; st.hood = null; if (location.hash !== '#scooters') history.replaceState(null, '', '#scooters');
   hoodState(); card(); $('card').scrollTop = 0; paint();
-  folded(() => map.easeTo({center: s.pos, zoom: Math.max(map.getZoom(), 16), offset: wide() ? [-160, 0] : [0, -(innerHeight - 292) * .2], duration: calm ? 0 : 800}));
+  folded(() => map.easeTo({center: s.pos, zoom: Math.max(map.getZoom(), 16), pitch: 60, offset: wide() ? [-160, 0] : [0, -(innerHeight - 292) * .2], duration: calm ? 0 : 800}));
 }
 function scootCard(s) {
   const near = scoots.filter(x => x !== s && metres(x.pos, s.pos) < 150).length;
@@ -312,7 +274,8 @@ function scootHoodCard(h) {
 }
 $('now').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return;
-  if (b.dataset.scoot) pickScooter(listed[b.dataset.scoot][1]); else if (b.dataset.go) location.hash = b.dataset.go;
+  if (b.dataset.team) { st.team = b.dataset.team; refresh(); setArcs([]); $('rail').scrollTop = 0; if (G.teams[st.team]) venue(); else whole(); }
+  else if (b.dataset.scoot) pickScooter(listed[b.dataset.scoot][1]); else if (b.dataset.go) location.hash = b.dataset.go;
 });
 
 // ---------- cards ----------
@@ -342,7 +305,7 @@ function stationCard(s) {
     ${outlook(s, v)}
     <p class="note">${lastBike(s, v)}</p>
     ${s.days[st.day] ? `<h3>A typical ${DAYS[st.day]}</h3><div class="keys"><span><i style="background:var(--out)"></i>Leaving</span><span><i style="background:var(--in)"></i>Arriving</span></div>${dayCurve(s.f[st.day], st.min)}
-    <p class="note">Around ${clock(st.min)}: ${o.toFixed(1)} leave and ${i.toFixed(1)} arrive per hour.</p>` : ''}
+    <p class="note">Around ${clock(st.min)}: ${o.toFixed(1)} leave and ${i.toFixed(1)} arrive per hour.${st.event?.f ? ` That day it was ${num(at(st.event.f[s.i][0], st.min))} and ${num(at(st.event.f[s.i][1], st.min))}.` : ''}</p>` : ''}
     ${s.to.length ? `<h3>Where people ride from here</h3><ul class="list">${s.to.slice(0, 5).map(([j, c, m]) => go('s=' + S[j].id, S[j].name, `usually ${m} min`, num(c), COL.ok)).join('')}</ul>` : ''}
     <div class="acts"><a class="primary" target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&travelmode=walking&destination=${s.lat},${s.lon}">Directions</a><button data-share>Copy link</button></div>`;
 }
@@ -362,7 +325,7 @@ function card() {
   c.hidden = !s && !h && !sc;
   if (c.hidden) return;
   const y = c.scrollTop;
-  c.innerHTML = '<button class="x" aria-label="Close">×</button>' + (sc ? scootCard(sc) : s ? stationCard(s) : gapMode() ? gapCard(h) : scootMode() ? scootHoodCard(h) : hoodCard(h));
+  c.innerHTML = '<button class="x" aria-label="Close">×</button>' + (sc ? scootCard(sc) : s ? stationCard(s) : scootMode() ? scootHoodCard(h) : hoodCard(h));
   c.scrollTop = y;
 }
 $('card').addEventListener('click', async e => {
@@ -383,7 +346,7 @@ function folded(move) {
 }
 function fit(pts, z = 15.5) {
   const b = pts.reduce((b, p) => b.extend(p), new maplibregl.LngLatBounds(pts[0], pts[0]));
-  const move = () => map.fitBounds(b, {padding: wide() ? {top: 90, bottom: 90, left: 60, right: $('card').hidden ? 70 : 380} : {top: 80, bottom: 40, left: 40, right: 60}, maxZoom: z, duration: calm ? 0 : 1100});
+  const move = () => { const c = map.cameraForBounds(b, {padding: wide() ? {top: 110, bottom: 90, left: 70, right: $('card').hidden ? 80 : 390} : {top: 80, bottom: 40, left: 40, right: 60}, maxZoom: z, bearing: map.getBearing()}); map.easeTo({center: c.center, zoom: c.zoom - .15, pitch: 55, duration: calm ? 0 : 1300}); };
   if (wide()) move(); else setTimeout(move, 350);   // the panel changes the map's height first
 }
 
@@ -391,16 +354,17 @@ function fit(pts, z = 15.5) {
 function hoodState() { if (ready) H.forEach(h => map.setFeatureState({source: 'hoods', id: h.i}, {on: st.hood === h.i})); }
 function route() {
   const h = decodeURIComponent(location.hash.slice(1)), sheet = $('sheet'), was = !sheet.hidden;
-  const page = {events: eventsPage, city: cityPage, about: aboutPage}[h];
+  const page = {city: cityPage, about: aboutPage}[h];
   sheet.hidden = !page;
   $('app').inert = !sheet.hidden;
-  document.title = ({scooters: 'Scooters | Fogline', trip: 'Get me there | Fogline', gaps: 'Gaps | Fogline', events: 'Events | Fogline', city: 'The city in numbers | Fogline', about: 'About | Fogline'})[h] || 'Fogline';
-  if (!sheet.hidden) { stop(); page(sheet, city, S, events); sheet.scrollTop = 0; sheet.querySelector('a').focus({preventScroll: true}); return; }
+  document.title = ({scooters: 'Scooters | Fogline', trip: 'Get me there | Fogline', events: 'Events | Fogline', city: 'The city in numbers | Fogline', about: 'About | Fogline'})[h] || 'Fogline';
+  if (!sheet.hidden) { stop(); page(sheet, city, S); sheet.scrollTop = 0; sheet.querySelector('a').focus({preventScroll: true}); return; }
   if (was) sheet.replaceChildren();
   const [k, v = ''] = h.split('=');
-  const m = {scooters: 'scoot', trip: 'trip', gaps: 'gaps'}[h] || (k === 's' || k === 'r' || k === 'e' || (k === 'n' && st.mode === 'trip') ? 'bike' : null);
+  const m = {scooters: 'scoot', trip: 'trip', events: 'event', '': 'bike'}[h] || (k === 'e' ? 'event' : k === 'r' || ((k === 's' || k === 'n') && st.mode === 'trip') || (k === 's' && scootMode()) ? 'bike' : null);
   if (m) setMode(m);
   if (k === 'e' && st.event?.id !== v) return startEvent(v);
+  if (h === 'events') { if (st.event || !st.live) { setLive(); $('rail').scrollTop = 0; } if (ready && G.teams[st.team]) venue(); }
   if (h && h !== 'scooters') st.scoot = null;
   st.sel = k === 's' ? byId.get(v) ?? null : null;
   st.hood = k === 'n' && H[+v] ? +v : null;
@@ -409,18 +373,18 @@ function route() {
   if (st.sel != null) {
     const s = S[st.sel], max = s.to[0]?.[1] || 1;
     document.title = `${s.name} | Fogline`;
-    setLines(s.to.slice(0, 5).map(([j, c]) => line(s.pos, S[j].pos, COL.ok, 1 + c / max * 3.5)));
+    setArcs(s.to.slice(0, 5).map(([j, c]) => line(s.pos, S[j].pos, COL.ok, 1 + c / max * 3.5)));
     if (st.reports) toggleReports(false);
-    folded(() => map.easeTo({center: s.pos, zoom: Math.max(map.getZoom(), 14.4), offset: wide() ? [-160, 0] : [0, -(innerHeight - 292) * .2], duration: calm ? 0 : 900}));
+    folded(() => map.easeTo({center: s.pos, zoom: Math.max(map.getZoom(), 14.4), pitch: 60, offset: wide() ? [-160, 0] : [0, -(innerHeight - 292) * .2], duration: calm ? 0 : 900}));
   } else if (st.hood != null) {
     const x = H[st.hood], to = city.hoodroutes.filter(r => r[0] === x.i && r[1] !== x.i).slice(0, 5);
     document.title = `${x.name} | Fogline`;
-    folded(() => recMode() && map.easeTo({center: x.c, zoom: 13.6, offset: wide() ? [-160, 0] : [0, -(innerHeight - 292) * .2], duration: calm ? 0 : 900}));
-    setLines(st.reports || !bikeMode() ? [] : to.map(r => line(x.c, H[r[1]].c, COL.ok, 1 + r[2] / to[0][2] * 4)));
+    folded(() => map.easeTo({center: x.c, zoom: 13.8, pitch: 60, offset: wide() ? [-160, 0] : [0, -(innerHeight - 292) * .2], duration: calm ? 0 : 900}));
+    setArcs(st.reports || !bikeMode() ? [] : to.map(r => line(x.c, H[r[1]].c, COL.ok, 1 + r[2] / to[0][2] * 4)));
   } else if (k === 'r') {
     const [a, b] = v.split(',').map(x => S[byId.get(x)]);
-    if (a && b) { setLines([line(a.pos, b.pos, '#edf3f0', 4)]); fit([a.pos, b.pos]); toast(`${a.name} to ${b.name}`); }
-  } else if (!st.trip) setLines([]);
+    if (a && b) { setArcs([line(a.pos, b.pos, '#edf3f0', 4)]); fit([a.pos, b.pos]); toast(`${a.name} to ${b.name}`); }
+  } else if (!st.trip) { setLines([]); setArcs([]); }
   paint();
 }
 addEventListener('hashchange', route);
@@ -432,11 +396,11 @@ function skyline() {
   const c = $('skyline'), W = c.clientWidth, Hh = c.clientHeight, r = devicePixelRatio || 1;
   c.width = W * r; c.height = Hh * r;
   const g = c.getContext('2d'); g.scale(r, r);
-  const w = DOW(st.day), prof = st.event ? st.event.city[0] : Array.from({length: 24}, (_, h) => w.reduce((n, d) => n + city.hourdow[d][h], 0) / w.length), max = Math.max(...city.hourdow.flat());
+  const w = DOW(st.day), venueDay = st.event?.start && st.event.dep.map(d => d.map((v, i) => v + st.event.arr[st.event.dep.indexOf(d)][i])), prof = venueDay ? venueDay[st.view === 'normal' ? 1 : 0] : st.event ? st.event.city[st.view === 'normal' ? 1 : 0] : Array.from({length: 24}, (_, h) => w.reduce((n, d) => n + city.hourdow[d][h], 0) / w.length), max = venueDay ? Math.max(...venueDay.flat()) : Math.max(...city.hourdow.flat());
   const base = Hh - 16, n = Math.floor(W / 5), x0 = st.min / 1440 * W;
   for (let i = 0; i < n; i++) {
-    const t = (i + .5) / n * 1440, sc = recMode() ? total(st.day, t) : 0;
-    const h = recMode() ? (sc ? Math.min(1, sc / 3500) * (base - 3) : 1) : Math.max(1.5, Math.min(1, at(prof, t) / max) * (base - 3));
+    const t = (i + .5) / n * 1440, sc = scootMode() ? total(st.day, t) : 0;
+    const h = scootMode() ? (sc ? Math.min(1, sc / 3500) * (base - 3) : 1) : Math.max(1.5, Math.min(1, (venueDay ? prof[Math.floor(t / 15)] : at(prof, t)) / max) * (base - 3));
     g.fillStyle = i * W / n < x0 ? '#ff8a4c' : '#2f5559';
     g.fillRect(i * W / n, base - h, W / n - 1.5, h);
   }
@@ -445,66 +409,56 @@ function skyline() {
   g.fillStyle = '#edf3f0'; g.fillRect(x0 - 1, 0, 2, base);
 }
 function ribbon() {
+  $('days').hidden = !!st.event;
   $('time').textContent = clock(st.live ? st.min : Math.floor(st.min / 5) * 5);
-  document.querySelectorAll('#days button').forEach(b => { b.disabled = recMode() && b.dataset.d !== 'live' && !recorded(+b.dataset.d); b.title = b.disabled ? 'Not recorded yet' : ''; });
+  document.querySelectorAll('#days button').forEach(b => { b.disabled = scootMode() && b.dataset.d !== 'live' && !recorded(+b.dataset.d); b.title = b.disabled ? 'Not recorded yet' : ''; });
   $('day').textContent = st.live ? ((scootMode() ? scootFail : liveFail) ? 'Feed offline' : 'Live') : st.event ? new Date(st.event.date + 'T12:00').toLocaleDateString('en-US', {weekday: 'short', month: 'short', day: 'numeric'}) : ['Weekday', 'Saturday', 'Sunday'][st.day];
   $('slider').value = st.min; $('slider').setAttribute('aria-valuetext', `${clock(st.min)}, ${st.live ? 'live' : DAYS[st.day]}`);
   document.querySelectorAll('#days button').forEach(b => b.setAttribute('aria-pressed', !st.event && b.dataset.d === (st.live ? 'live' : String(st.day))));
   skyline();
 }
-function setTime(min, day = st.day) { st.live = false; st.need = null; marks(); st.min = min; st.day = day; if (st.reports) toggleReports(false); if (recMode()) st.scoot = null; else loadDay(); refresh(); }
-function setLive() { stop(); st.event = null; if (location.hash.startsWith('#e=')) history.replaceState(null, '', location.pathname); if (st.reports) toggleReports(false); st.live = true; Object.assign(st, sfNow()); refresh(); }
+function setTime(min, day = st.day) { st.live = false; st.need = null; marks(); st.min = min; st.day = day; if (st.reports) toggleReports(false); if (scootMode()) st.scoot = null; else loadDay(); refresh(); }
+function setLive() { stop(); st.event = null; if (location.hash.startsWith('#e=')) history.replaceState(null, '', '#events'); drawFilters(); if (st.reports) toggleReports(false); st.live = true; Object.assign(st, sfNow()); refresh(); }
 function refresh() { ribbon(); panel(); legend(); card(); paint(); }
 $('slider').oninput = e => { st.scoot = null; const p = st.playing; setTime(+e.target.value); st.playing = p; };
-$('days').onclick = e => { const d = e.target.dataset.d; if (d === 'live') setLive(); else if (d) { st.event = null; setTime(st.min, +d); } if (location.hash.startsWith('#e=')) history.replaceState(null, '', location.pathname); };
-new ResizeObserver(() => { map.resize(); skyline(); size(); }).observe($('stage'));
+$('days').onclick = e => { const d = e.target.dataset.d; if (d === 'live') setLive(); else if (d) setTime(st.min, +d); };
+new ResizeObserver(() => { map.resize(); skyline(); }).observe($('stage'));
 
 // ---------- riders ----------
-const dayData = {}, cv = $('riders'), g = cv.getContext('2d');
-function size() { const r = devicePixelRatio || 1; cv.width = cv.clientWidth * r; cv.height = cv.clientHeight * r; g.setTransform(r, 0, 0, r, 0, 0); }
-const dayKey = () => st.event?.id || ['wd', 'sat', 'sun'][st.day];
+const dayData = {};
+const dayKey = () => st.view !== 'normal' && st.event?.id || ['wd', 'sat', 'sun'][st.day];
 function loadDay() {
   const k = dayKey();
-  dayData[k] ??= json(`data/day-${k}.json`).then(rows => dayData[k] = rows.map(([t, d, a, b, e]) => ({t, d, e, a, b, f: arc(S[a].pos, S[b].pos)}))).catch(() => { delete dayData[k]; toast('Riders for this day could not load'); return []; });
+  dayData[k] ??= json(`data/day-${k}.json`).then(rows => dayData[k] = rows.map(([t, d, a, b, e]) => ({t, d, e, a, b}))).catch(() => { delete dayData[k]; toast('Riders for this day could not load'); return []; });
   return dayData[k];
 }
+let riding = null;
 function riders() {
-  g.clearRect(0, 0, cv.clientWidth, cv.clientHeight);
-  const rows = dayData[dayKey()];
-  if (st.live || st.reports || !bikeMode() || !Array.isArray(rows)) return;
-  let lo = 0, hi = rows.length;
-  while (lo < hi) { const m = (lo + hi) >> 1; if (rows[m].t < st.min - 120) lo = m + 1; else hi = m; }
-  const big = Math.max(1.3, Math.min(3.5, (map.getZoom() - 10) * .8));
-  g.lineCap = 'round';
-  for (const [e, c] of [[0, '#edf3f0'], [1, '#ffd9a0']]) {
-    const tail = new Path2D(), head = new Path2D();
-    for (let i = lo; i < rows.length && rows[i].t <= st.min; i++) {
-      const x = rows[i], u = (st.min - x.t) / x.d;
-      if (u > 1 || x.e !== e) continue;
-      const p = map.project(x.f(u)), q = map.project(x.f(Math.max(0, u - .14)));
-      tail.moveTo(q.x, q.y); tail.lineTo(p.x, p.y); head.moveTo(p.x + big, p.y); head.arc(p.x, p.y, big, 0, 7);
-    }
-    g.globalAlpha = .38; g.strokeStyle = c; g.lineWidth = big; g.stroke(tail);
-    g.globalAlpha = .95; g.fillStyle = c; g.fill(head);
+  const rows = dayData[dayKey()], show = !st.live && !st.reports && bikeMode() && Array.isArray(rows), key = show ? dayKey() + (st.event?.id || '') : null;
+  if (key !== riding) {
+    riding = key; const near = new Set(st.event?.near || []);
+    scene.rides(show ? rows.map(x => { const out = near.has(x.a), home = near.has(x.b), lit = out || home; return {t: x.t, d: x.d, a: S[x.a].pos, b: S[x.b].pos, c: out ? COL.out : home ? COL.in : x.e ? '#ffd9a0' : '#edf3f0', o: near.size && !lit ? .22 : .95, w: lit ? 3.4 : near.size ? 1.1 : 2.1}; }) : null);
   }
-  g.globalAlpha = 1;
+  if (scene.time !== st.min) { scene.time = st.min; if (show) map.triggerRepaint(); }
 }
+const venue = () => { const t = G.teams[st.team]; folded(() => map.easeTo({center: t.c, zoom: 14.3, pitch: 64, bearing: -38, duration: calm ? 0 : 1800})); };
+for (const g of G.past) { const t = G.teams[g.team]; Object.assign(g, {title: gameTitle(g, G.teams), place: t.place, c: t.c, near: t.near}); }
 async function startEvent(id) {
-  const e = events.find(x => x.id === id); if (!e) return home();
+  const e = events.find(x => x.id === id) || G.past.find(x => x.id === (id === 'giants' ? 'sf-2026-09-25' : id)); if (!e) return home();
   stop(); st.sel = st.hood = null; hoodState();
-  const w = new Date(e.date + 'T12:00').getDay(); e.dow = DAYS[w === 6 ? 1 : w === 0 ? 2 : 0] === 'weekday' ? new Date(e.date + 'T12:00').toLocaleDateString('en-US', {weekday: 'long'}) : DAYS[w === 6 ? 1 : 2];
-  st.event = e; document.title = `${e.title} | Fogline`;
-  setLines([]); setTime(Math.max(300, e.peak * 60 - 60), w === 6 ? 1 : w === 0 ? 2 : 0);
-  if (e.c) fit([[e.c[0] - .016, e.c[1] - .011], [e.c[0] + .016, e.c[1] + .011]]); else whole();
+  const w = new Date(e.date + 'T12:00').getDay(); e.dow = new Date(e.date + 'T12:00').toLocaleDateString('en-US', {weekday: 'long'});
+  st.event = e; st.view = 'change'; st.team = e.team || 'x'; document.title = `${e.title} | Fogline`; $('rail').scrollTop = 0;
+  drawFilters(); setLines([]); setTime(e.start ? e.end - 30 : Math.max(300, e.peak * 60 - 60), w === 6 ? 1 : w === 0 ? 2 : 0); setArcs([]);
+  if (e.c) folded(() => map.easeTo({center: e.c, zoom: 14.2, pitch: 64, bearing: -38, duration: calm ? 0 : 1800})); else whole();
   const rows = await loadDay();
   if (!e.f && rows.length) { e.f = S.map(() => [Array(24).fill(0), Array(24).fill(0)]); for (const r of rows) { e.f[r.a][0][Math.floor(r.t / 60)]++; e.f[r.b][1][Math.floor((r.t + r.d) / 60) % 24]++; } }
-  if (st.event === e) { refresh(); toast('Press play to watch the day'); }
+  if (st.event === e) { refresh(); toast('Press play to watch it unfold'); }
 }
 let last = 0, slow = 0;
 function tick(now) {
   if (st.playing) {
     st.min = (st.min + Math.min(100, now - last) / 1000 * 20) % 1440;   // a day in 72 seconds
-    const sp = recMode() && span(st.day);
+    const sp = scootMode() && span(st.day);
     if (sp && (st.min > sp[1] || st.min < sp[0])) st.min = sp[0];
     ribbon();
     if (now - lastPaint > 220) paint();
@@ -513,42 +467,44 @@ function tick(now) {
   last = now; riders(); requestAnimationFrame(tick);
 }
 const ICON = {play: 'M8 5v14l11-7z', pause: 'M7 5h4v14H7zM13 5h4v14h-4z'};
-function stop() { st.playing = false; $('play').querySelector('path').setAttribute('d', ICON.play); $('play').setAttribute('aria-label', 'Play the day'); }
+function stop() { if (st.playing) { st.playing = false; refresh(); } $('play').querySelector('path').setAttribute('d', ICON.play); $('play').setAttribute('aria-label', 'Play the day'); }
 $('play').onclick = () => {
   if (st.playing) return stop();
-  if (recMode()) {
+  if (scootMode()) {
     const sp = span(st.day);
     if (!sp || sp[1] - sp[0] < 30) return toast(sp ? 'Only a few minutes are recorded so far. Try again in an hour or so.' : `No ${DAYS[st.day]} has been recorded yet`);
     if (st.live || st.min >= sp[1] || st.min < sp[0]) setTime(sp[0], st.day);
-  } else if (st.live) setTime(5 * 60, st.day); else loadDay();
+  } else if (eventMode() && !st.event) return toast('Pick a game below to replay it');
+  else if (st.live) setTime(5 * 60, st.day); else loadDay();
   st.playing = true; $('play').querySelector('path').setAttribute('d', ICON.pause); $('play').setAttribute('aria-label', 'Pause');
 };
 
 // ---------- filters, legend ----------
-const drawFilters = () => $('filters').innerHTML = st.mode === 'trip' || gapMode() ? '' : !scootMode() ? Object.entries(NEEDS).map(([k, v]) => `<button data-k="${k}" aria-pressed="false" title="${v[1]}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${v[2]}"/></svg>${v[0]}</button>`).join('')
+const drawFilters = () => $('filters').innerHTML = st.mode === 'trip' ? '' : eventMode() ? (st.event ? [['change', 'What changed'], ['game', st.event.start ? 'Game day' : 'That day'], ['normal', 'Normal day']].map(([k, t]) => `<button data-v="${k}" aria-pressed="${st.view === k}">${t}</button>`).join('') : '') : !scootMode() ? Object.entries(NEEDS).map(([k, v]) => `<button data-k="${k}" aria-pressed="false" title="${v[1]}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${v[2]}"/></svg>${v[0]}</button>`).join('')
   : [5, 10, 15].map(m => `<button data-mi="${m}" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8h15v8H3zM21 11v2M6 11v2M9 11v2M12 11v2"/></svg>${m}+ miles left</button>`).join('') + '<span class="sep"></span><button id="rep" aria-pressed="false" title="Complaints and citations for Lime, Spin and Lyft"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h3l3 12M11 18a2.5 2.5 0 1 0 0-.1M17 12v3M11 16h6M4 18a2 2 0 1 0 4 0 2 2 0 0 0-4 0"/></svg>Reports by neighborhood</button>';
 drawFilters();
 $('filters').onclick = e => {
   const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.v) { st.view = b.dataset.v; drawFilters(); loadDay(); return refresh(); }
   if (b.id === 'rep') { toggleReports(!st.reports); if (st.reports) { stop(); if (st.sel != null || st.scoot) home(); } }
   else if (b.dataset.mi) { if (st.reports) toggleReports(false); st.minMiles = st.minMiles === +b.dataset.mi ? 0 : +b.dataset.mi; if (!st.live) setLive(); }
   else { if (st.reports) toggleReports(false); st.need = st.need === b.dataset.k ? null : b.dataset.k; if (!st.live) setLive(); }
   marks(); refresh();
 };
-function marks() { document.querySelectorAll('#filters button').forEach(b => b.setAttribute('aria-pressed', b.id === 'rep' ? st.reports : b.dataset.mi ? st.minMiles === +b.dataset.mi : b.dataset.k === st.need)); }
+function marks() { if (!eventMode()) document.querySelectorAll('#filters button').forEach(b => b.setAttribute('aria-pressed', b.id === 'rep' ? st.reports : b.dataset.mi ? st.minMiles === +b.dataset.mi : b.dataset.k === st.need)); }
 function toggleReports(on) { st.reports = on; if (on) { st.need = null; setLines([]); whole(); } marks(); }
 let legendKey = '';
 function legend() {
-  const key = st.reports ? `r${st.op}${st.what}` : st.mode + (st.live ? 'l' : 't');
+  const key = st.reports ? `r${st.op}${st.what}` : st.mode + (st.live ? 'l' : 't') + (st.event ? st.event.id + st.view : '');
   if (key === legendKey) return;
   legendKey = key;
   const i = (c, t, x = '') => `<span><i class="${x}" style="background:${c}"></i>${t}</span>`;
   const sel = (id, o, v) => `<select id="${id}" aria-label="${id === 'lo' ? 'Company' : 'Report type'}">${o.map(x => `<option${x === v ? ' selected' : ''}>${x}</option>`).join('')}</select>`;
   $('legend').innerHTML = st.reports ? `<span>${sel('lo', ['Lime', 'Spin', 'Lyft'], st.op)} ${sel('lw', ['complaints', 'citations'], st.what)}</span>${i('#12302f', 'Few')}${i(OPC[st.op], 'Many')}`
-    : gapMode() ? i(GAP.none[0], 'Neither nearby') + i(GAP.scoot[0], 'Only scooters') + i(GAP.bike[0], 'Only bikes') + i(GAP.both[0], 'Both')
+    : st.event && st.view === 'change' ? i(COL.out, 'Busier than normal') + i(COL.in, 'Quieter') + (st.event.near ? '<span class="trail"><i style="background:#ff8a4c"></i>Rider leaving</span><span class="trail"><i style="background:#8fb4ff"></i>Arriving</span>' : '')
     : scootMode() && st.live ? i(COL.empty, 'Under 3 miles left') + i(COL.low, '3 to 10') + i(COL.ok, '10 or more')
     : scootMode() ? i(COL.in, 'Gaining scooters') + i(COL.even, 'Steady') + i(COL.out, 'Losing scooters')
-    : st.live ? i('', 'Empty', 'ring') + i(COL.low, '1 to 3 bikes') + i(COL.ok, '4 or more') + i(COL.full, 'No open docks')
+    : st.live ? i(COL.empty, 'Empty') + i(COL.low, '1 to 3 bikes') + i(COL.ok, '4 or more') + i(COL.full, 'No open docks') + '<span class="dim">Taller means more bikes</span>'
     : i(COL.in, 'Gaining bikes') + i(COL.even, 'Even') + i(COL.out, 'Losing bikes');
 }
 $('legend').onchange = e => { st[e.target.id === 'lo' ? 'op' : 'what'] = e.target.value; refresh(); };
@@ -585,7 +541,7 @@ async function geocode(text) {
   const r = await json('https://nominatim.openstreetmap.org/search?' + new URLSearchParams({format: 'jsonv2', limit: 1, countrycodes: 'us', bounded: 1, viewbox: [SF[0][0], SF[1][1], SF[1][0], SF[0][1]].join(), q: text}));
   return r[0] ? [+r[0].lon, +r[0].lat] : null;
 }
-suggest($('q'), $('hits'), x => !scootMode() && st.mode !== 'gaps' || x.go[0] === 'n', async x => {
+suggest($('q'), $('hits'), x => !scootMode() || x.go[0] === 'n', async x => {
   $('q').blur();
   if (x.go) { $('q').value = ''; location.hash = x.go; return; }
   try { const p = await geocode(x.addr); if (p) setPin(p); else toast('No San Francisco address matched that'); }
@@ -649,7 +605,7 @@ function setPin(p) {
   const el = document.createElement('div'); el.className = 'pin';
   pinMark = new maplibregl.Marker({element: el}).setLngLat(p).addTo(map);
   st.scoot = null; home(); setLive();
-  map.easeTo({center: p, zoom: 15, duration: calm ? 0 : 1000}); $('rail').classList.add('open');
+  map.easeTo({center: p, zoom: 15, pitch: 60, duration: calm ? 0 : 1000}); $('rail').classList.add('open');
 }
 $('nearme').onclick = () => navigator.geolocation ? navigator.geolocation.getCurrentPosition(p => {
   const c = [p.coords.longitude, p.coords.latitude];
@@ -659,19 +615,20 @@ $('logo').onclick = whole;
 // ---------- bikes or scooters ----------
 function setMode(m) {
   if (st.mode === m) return;
-  stop();
-  Object.assign(st, {mode: m, live: true, sel: null, scoot: null, event: null, need: null, minMiles: 0, reports: false}, sfNow());
+  const was = st.mode; stop();
+  Object.assign(st, {mode: m, live: true, sel: null, scoot: null, event: null, view: 'change', need: null, minMiles: 0, reports: false}, sfNow());
   clearTrip(); $('trip').hidden = m !== 'trip'; $('find').hidden = !scootMode(); $('now').hidden = m === 'trip';
   $('app').classList.toggle('tripmode', m === 'trip'); $('rail').classList.remove('open'); $('rail').scrollTop = 0;
-  $('q').placeholder = recMode() ? 'Neighborhood or address' : 'Station, neighborhood or address';
+  $('q').placeholder = scootMode() ? 'Neighborhood or address' : 'Station, neighborhood or address';
   document.querySelectorAll('#mode button').forEach(b => b.setAttribute('aria-pressed', b.dataset.m === m));
-  setLines([]); drawFilters(); refresh(); poll();
+  setLines([]); setArcs([]); drawFilters(); refresh(); poll();
+  if (ready && m !== 'event' && was === 'event') whole();
 }
 $('mode').onclick = e => { const m = e.target.dataset.m; if (!m || m === st.mode) return; setMode(m); home(); };
 $('tfme').onclick = () => navigator.geolocation?.getCurrentPosition(p => { setEnd('tf', 'My location', [p.coords.longitude, p.coords.latitude]); $('tt').focus(); }, () => toast('Couldn’t get your location. Type an address instead.'));
 $('findme').onclick = () => $('nearme').click();
 $('grab').onclick = () => $('rail').classList.toggle('open');
 
-refresh(); size(); requestAnimationFrame(tick);
+refresh(); requestAnimationFrame(tick);
 poll(); setInterval(() => { if (!document.hidden) poll(); }, 60000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() / 1000 - (scootMode() ? scootAt : liveAt) > 70) poll(); });

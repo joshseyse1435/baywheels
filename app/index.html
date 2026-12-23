@@ -17,14 +17,13 @@
 <div id="app">
   <header id="top">
     <div id="brand"><a id="logo" href="#"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M8 27V9m16 18V9M8 13h16M8 19h16M1 24C5 12 7 9 8 9s4 9 8 9 7-9 8-9 3 3 7 15"/></svg>Fogline</a>
-    <div id="mode" role="group" aria-label="Show"><button type="button" data-m="trip" aria-pressed="false">Get there</button><button type="button" data-m="bike" aria-pressed="true">Bikes</button><button type="button" data-m="scoot" aria-pressed="false">Scooters</button><button type="button" data-m="gaps" aria-pressed="false">Gaps</button></div></div>
+    <div id="mode" role="group" aria-label="Show"><button type="button" data-m="trip" aria-pressed="false">Get there</button><button type="button" data-m="bike" aria-pressed="true">Bikes</button><button type="button" data-m="scoot" aria-pressed="false">Scooters</button><button type="button" data-m="event" aria-pressed="false">Events</button></div></div>
     <div id="searchbox">
       <input id="q" type="search" placeholder="Station, neighborhood or address" aria-label="Search stations, neighborhoods or an address" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="hits">
       <ul id="hits" class="hits" role="listbox" hidden></ul>
     </div>
     <nav>
       <button id="nearme" type="button">Near me</button>
-      <a href="#events">Events</a>
       <a href="#city">The city in numbers</a>
       <a href="#about">About</a>
     </nav>
@@ -52,7 +51,6 @@
 
   <main id="stage">
     <div id="map" role="region" aria-label="Map of San Francisco bikes and scooters. Use search to browse by keyboard."></div>
-    <canvas id="riders" aria-hidden="true"></canvas>
     <div id="filters" role="group" aria-label="Filters"></div>
     <div id="card" hidden></div>
     <div id="legend"></div>

@@ -2,8 +2,8 @@
 
 ## Fogline (the app)
 
-`app/` is the full app: a live map of San Francisco's bikes, typical weekday/Saturday/Sunday patterns by the minute,
-moving riders, a ride planner, station and neighborhood pages, scooter complaints and citations, and the city in numbers.
+`app/` is the full app: a live 3D map of San Francisco's bikes, typical weekday/Saturday/Sunday patterns by the minute,
+moving riders, a trip planner, station and neighborhood pages, scooter complaints and citations, and the city in numbers.
 Plain JavaScript with no build step.
 
     node scripts/dev.mjs    # then open http://localhost:8770
@@ -11,20 +11,26 @@ Plain JavaScript with no build step.
 It has four modes. **Get there** compares an e-bike, a classic bike and a scooter door to door, with hills and cost (`js/trip.js`).
 **Bikes** is Lyft: live docks, typical days, moving riders, bike and dock forecasts (`js/forecast.js`). **Scooters** is Lime: every parked
 scooter at its reported position (`/api/scooters`, a small function in `api/` because Lime's feed can't be read from a browser),
-plus a gaining/losing timeline built from our own recordings. **Gaps** shows where neither is within a short walk (`js/gaps.js`).
-**Events** compares six real days with normal ones and replays them on the map.
+plus a gaining/losing timeline built from our own recordings.
+**Events** shows what Giants and Warriors home games do to riding, with the schedule ahead, fares and replays of each game, plus a few
+other big days (`js/games.js`).
+
+**3D:** `js/scene.js` is one WebGL layer inside MapLibre: bike and scooter towers, ride arcs, moving riders and arena beams, sharing depth with
+real terrain (AWS Terrain Tiles, drawn 1.5x) and OpenStreetMap buildings. `scripts/build_city3d.py` rebuilds `ground.json` and `towers.json`.
 
 **Recordings:** neither company publishes past positions or dock counts. While `dev.mjs` runs, `scripts/record.mjs` saves scooters per
-~250 m cell to `data/scooters/` and bikes and docks per station to `data/docks/` every 5 minutes (git-ignored, about 5-6 MB a day). No ids or individual scooters are kept. The Vercel site has no
-recorder yet, so its scooter and gap timelines stay empty until one is set up.
+~250 m cell to `data/scooters/` and bikes and docks per station to `data/docks/` every 5 minutes, and Lyft's
+listed prices to `data/prices.json` whenever they change (git-ignored, about 5-6 MB a day). No ids or individual scooters are kept. The Vercel site has no
+recorder yet, so its scooter timeline stays empty until one is set up.
 
 **Deploy to Vercel:** import this repo at https://vercel.com/new and press Deploy. `vercel.json` sets the folder and security headers.
 Only `app/` and the `api/` function are served. After that, every push to `main` updates the site.
 
-**Links:** `#s=SF-J29` station, `#n=22` neighborhood, `#r=from,to` route, `#trip`, `#scooters`, `#gaps`, `#events`, `#e=giants` one event, `#city`, `#about`.
+**Links:** `#s=SF-J29` station, `#n=22` neighborhood, `#r=from,to` route, `#trip`, `#scooters`, `#events`, `#e=sf-2026-09-25` one game or event, `#city`, `#about`.
 
 **Refresh the data:** download the last three months of ride files, then
-`python3 -I scripts/build_app_data.py <month.csv>...` rewrites `app/data/`, and `scripts/build_events.py` with the same files rebuilds the events. The three replay days are set in the script,
+`python3 -I scripts/build_app_data.py <month.csv>...` rewrites `app/data/`, and `scripts/build_events.py` with the same files rebuilds the events and
+refreshes the MLB and ESPN schedules (ESPN's feed is unofficial and could change). Game times on the site are as of the last run. The three replay days are set in the script,
 and the dates in the page text (`app/js/`) need updating to match.
 
 
