@@ -1,5 +1,26 @@
 # Bay Wheels
 
+## Fogline (the app)
+
+`app/` is the full app: a live map of San Francisco's bikes, typical weekday/Saturday/Sunday patterns by the minute,
+moving riders, a ride planner, station and neighborhood pages, scooter complaints and citations, and the city in numbers.
+Plain JavaScript with no build step.
+
+    python3 -m http.server 8770 --bind 127.0.0.1 -d app    # then open http://localhost:8770
+
+**Deploy to Vercel:** import this repo at https://vercel.com/new and press Deploy. `vercel.json` sets the folder and security headers.
+Only `app/` is served. After that, every push to `main` updates the site.
+
+**Links:** `#s=SF-J29` station, `#n=22` neighborhood, `#r=from,to` route, `#city`, `#about`.
+
+**Refresh the data:** download the last three months of ride files, then
+`python3 -I scripts/build_app_data.py <month.csv>...` rewrites `app/data/`. The three replay days are set in the script,
+and the dates in the page text (`app/js/`) need updating to match.
+
+Lime's live feed is deliberately not used (see its terms below). Lime and Spin come from public city records.
+
+## Earlier pages
+
 Visualizations of Lyft's Bay Wheels bike share, from its public data.
 
     python3 serve.py      # then open http://127.0.0.1:8765

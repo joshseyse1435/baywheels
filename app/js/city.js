@@ -1,0 +1,70 @@
+// "The city in numbers" and "About" pages.
+import {esc, num, OPC} from './util.js';
+import {raceChart, dailyChart, weekHeat} from './charts.js';
+
+const avg = a => a.reduce((s, v) => s + v, 0) / a.length;
+const bar = (label, v, max, text, color) => `<li><span>${esc(label)}</span><span class="b" style="width:${Math.max(.5, v / max * 100)}%;background:${color}"></span><em>${text}</em></li>`;
+const shell = (html, cls = '') => `<div class="bar"><a href="#">Back to the map</a></div><div class="page ${cls}">${html}</div>`;
+const monthName = m => new Date(m + '-15T12:00').toLocaleDateString('en-US', {month: 'long', year: 'numeric'});
+
+export function cityPage(el, city, S) {
+  const k = city.months.length - 2, val = (o, i) => city.ops[o][i];           // newest complete month
+  const ratio = val('Lime', k) / val('Lyft', k);
+  const wd = city.daily.filter(d => { const w = new Date(d[0] + 'T12:00').getDay(); return w % 6 && d[0].startsWith('2026-11') && !city.holidays.includes(d[0]) && !(d[0] >= '2026-11-23' && d[0] <= '2026-11-27'); }); // one month, so the season doesn't pass for rain
+  const wet = avg(wd.filter(d => d[2] >= 5).map(d => d[1])), dry = avg(wd.filter(d => d[2] < 1).map(d => d[1]));
+  // complaints per 1,000 trips over the 12 months the complaint records cover
+  const rate = src => ['Lime', 'Spin', 'Lyft'].map(o => {
+    let c = 0, t = 0;
+    src.months.forEach((m, i) => { if (m > src.since && m <= src.until) { c += src.series[o][i]; t += city.ops[o][city.months.indexOf(m)] || 0; } });
+    return [o, c / t * 1000];
+  });
+  const cr = rate(city.complaints), top = o => city.hoods.map((h, i) => [h.name, city.complaints.hoods[i][o]]).sort((a, b) => b[1] - a[1]).slice(0, 7);
+  const limeTop = top('Lime');
+  const routes = city.routes.slice(0, 10);
+  const hoods = city.hoods.map(h => [h.name, h.out[0]]).sort((a, b) => b[1] - a[1]).slice(0, 10);
+  el.innerHTML = shell(`
+    <h1>${ratio > .9 ? 'Lime scooters have nearly caught Lyft’s bikes' : 'San Francisco’s bikes and scooters in numbers'}</h1>
+    <p>In ${monthName(city.months[k])}, San Franciscans took ${num(val('Lyft', k))} trips on Lyft’s bikes and ${num(val('Lime', k))} on Lime’s scooters. Two years earlier it was ${num(val('Lyft', k - 24))} and ${num(val('Lime', k - 24))}.</p>
+    <div class="chart" id="race"></div>
+    <section><h2>Wet November weekdays had ${Math.round((1 - wet / dry) * 100)}% fewer rides</h2>
+      <p>Lyft bike rides per day in the city, September to November 2026. Blue days had at least 5 mm of rain. In November, dry weekdays averaged ${num(dry)} rides and wet ones ${num(wet)}, leaving out Thanksgiving week. That’s only a few weeks of days, so treat it as a rough guide.</p>
+      <div class="chart" id="daily"></div></section>
+    <section><h2>Two rush hours, then a slow weekend swell</h2><p>Average rides started each hour. Brighter is busier.</p><div class="chart" id="week"></div></section>
+    <div class="two">
+      <section><h2>The most-ridden routes</h2><p>Dock to dock, three months of rides. Pick one to see it on the map.</p>
+        <div class="routes chart">${routes.map(([a, b, c, m]) => `<a href="#r=${S[a].id},${S[b].id}"><span><b>${esc(S[a].name)}</b><small>to ${esc(S[b].name)}, usually ${m} min</small></span><em>${num(c)}</em></a>`).join('')}</div></section>
+      <section><h2>Where rides begin</h2><p>Average rides from docks per weekday, by neighborhood.</p>
+        <ul class="bars chart">${hoods.map(([n, v]) => bar(n, v, hoods[0][1], num(v), 'var(--ok)')).join('')}</ul></section>
+    </div>
+    <div class="two">
+      <section><h2>Scooters draw most of the complaints</h2><p>311 complaints per 1,000 trips, for the 12 months to ${monthName(city.complaints.until)}.</p>
+        <ul class="bars chart">${cr.map(([o, v]) => bar(o, v, Math.max(...cr.map(x => x[1])), v.toFixed(1), OPC[o])).join('')}</ul></section>
+      <section><h2>Most Lime complaints come from ${esc(limeTop[0][0])}</h2><p>Lime complaints by neighborhood over the same 12 months.</p>
+        <ul class="bars chart">${limeTop.map(([n, v]) => bar(n, v, limeTop[0][1], num(v), OPC.Lime)).join('')}</ul></section>
+    </div>
+    <section><p>Sources: SFMTA monthly trips, Lyft ride records, City of San Francisco 311 and citation records, Open-Meteo weather. <a href="#about">How it all works</a></p></section>`);
+  raceChart(el.querySelector('#race'), city);
+  dailyChart(el.querySelector('#daily'), city);
+  weekHeat(el.querySelector('#week'), city);
+}
+
+export function aboutPage(el, city) {
+  el.innerHTML = shell(`
+    <h1>About Fogline</h1>
+    <p>An independent map of San Francisco’s shared bikes and scooters. It is not affiliated with or endorsed by Lyft, Lime, Spin or the City.</p>
+    <section><h2>What’s live and what’s typical</h2>
+      <p>With the clock on Now, bike and dock counts come straight from Bay Wheels’ public feed and refresh every minute. At any other time you see averages from ${num(city.rides)} rides between September 1 and November 30, 2026. Holidays are left out.</p>
+      <p>Colors at those times show whether a station is usually gaining or losing bikes. They can’t say how many bikes were there, because past dock counts aren’t published.</p></section>
+    <section><h2>Moving riders</h2><p>Press play to watch real rides from Wednesday October 14, Saturday October 17 or Sunday October 18, 2026. Only rides between two docks are drawn, as gentle curves, because the actual streets aren’t recorded.</p></section>
+    <section><h2>When the last bike goes</h2><p>For each station we look at dry weekday mornings and track bikes taken minus bikes returned from 5 am. The estimate is when the typical morning would use up the bikes there now. Vans restocking overnight can change it.</p></section>
+    <section><h2>Station types</h2><p>Homes and Work are stations where more than 60% of 7 to 10 am weekday activity is leaving or arriving. Weekend stations are at least 20% busier on weekends. Transit is any station named for BART, Caltrain or the ferry.</p></section>
+    <section><h2>Why Lime and Spin aren’t live</h2><p>Lime’s terms don’t allow its live feed to be stored or combined with other companies’ data, so it isn’t used here. Lime and Spin appear through public city records: monthly trip totals, 311 complaints and parking citations. Spin suspended service in San Francisco on December 1, 2026.</p>
+      <p>Complaints and citations count reports. They depend on who reports and where officers patrol, as well as on how people park.</p></section>
+    <section><h2>Privacy</h2><p>There are no accounts, cookies or analytics. Near me uses your location inside this page only. If you choose to look up an address, that text is sent to OpenStreetMap’s search. The map tiles, fonts and live feed come from OpenFreeMap, Google Fonts, unpkg and Lyft, which receive your IP address like any website.</p></section>
+    <section><h2>Sources</h2><ul>
+      <li><a href="https://www.lyft.com/bikes/bay-wheels/system-data">Bay Wheels system data</a>, under its data license</li>
+      <li><a href="https://www.sfmta.com/reports/shared-mobility-trips">SFMTA shared mobility trips</a></li>
+      <li><a href="https://data.sf.gov/d/24s2-n3bu">Bike and scooter 311 complaints</a> and <a href="https://data.sf.gov/d/yub4-8dgt">citations</a>, City of San Francisco, public domain</li>
+      <li><a href="https://open-meteo.com/">Open-Meteo</a> weather</li>
+      <li><a href="https://openfreemap.org/">OpenFreeMap</a>, © <a href="https://openmaptiles.org/">OpenMapTiles</a>, data from <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a></li></ul></section>`, 'text');
+}

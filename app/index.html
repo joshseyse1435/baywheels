@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Fogline</title>
+<meta name="description" content="A live map of San Francisco's shared bikes and scooters: where bikes are now, how the city moves hour by hour, and how the companies compare.">
+<meta name="theme-color" content="#0a1c1f">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;700&display=swap" rel="stylesheet">
+<link href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" rel="stylesheet" integrity="sha384-MinO0mNliZ3vwppuPOUnGa+iq619pfMhLVUXfC4LHwSCvF9H+6P/KO4Q7qBOYV5V" crossorigin="anonymous">
+<link href="style.css" rel="stylesheet">
+</head>
+<body>
+<div id="app">
+  <header id="top">
+    <a id="logo" href="#"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M8 27V9m16 18V9M8 13h16M8 19h16M1 24C5 12 7 9 8 9s4 9 8 9 7-9 8-9 3 3 7 15"/></svg>Fogline</a>
+    <div id="searchbox">
+      <input id="q" type="search" placeholder="Station, neighborhood or address" aria-label="Search stations, neighborhoods or an address" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="hits">
+      <ul id="hits" role="listbox" hidden></ul>
+    </div>
+    <nav>
+      <button id="nearme" type="button">Near me</button>
+      <a href="#city">The city in numbers</a>
+      <a href="#about">About</a>
+    </nav>
+  </header>
+
+  <aside id="rail" aria-label="Plan and explore">
+    <button id="grab" type="button" aria-label="Expand or collapse the panel"></button>
+    <section id="plan">
+      <h2>Plan a ride</h2>
+      <p class="sentence">From <select id="pf" aria-label="From"></select> to <select id="pt" aria-label="To"></select>, <select id="pd" aria-label="Day"><option value="now">right now</option><option value="0">on a weekday</option><option value="1">on a Saturday</option><option value="2">on a Sunday</option></select><span id="pmwrap" hidden> at <select id="pm" aria-label="Time"></select></span></p>
+      <button id="go" class="primary" type="button">Find my bike</button>
+      <div id="planout" aria-live="polite"></div>
+    </section>
+    <section id="now"></section>
+  </aside>
+
+  <main id="stage">
+    <div id="map" role="region" aria-label="Map of San Francisco bike stations. Use search to browse by keyboard."></div>
+    <canvas id="riders" aria-hidden="true"></canvas>
+    <div id="filters" role="group" aria-label="Filter stations by type"></div>
+    <div id="card" hidden></div>
+    <div id="legend"></div>
+    <div id="toast" role="status" hidden></div>
+  </main>
+
+  <footer id="ribbon">
+    <button id="play" type="button" aria-label="Play the day"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg></button>
+    <div id="when"><b id="time">Now</b><span id="day">Live</span></div>
+    <div id="scrub"><canvas id="skyline" aria-hidden="true"></canvas><input id="slider" type="range" min="0" max="1439" step="5" aria-label="Time of day"></div>
+    <div id="days" role="group" aria-label="Day"><button data-d="live">Now</button><button data-d="0">Weekday</button><button data-d="1">Sat</button><button data-d="2">Sun</button></div>
+  </footer>
+</div>
+
+<div id="sheet" role="dialog" aria-modal="true" aria-label="Details" hidden></div>
+<noscript>Fogline needs JavaScript to draw the map.</noscript>
+<script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js" integrity="sha384-SYKAG6cglRMN0RVvhNeBY0r3FYKNOJtznwA0v7B5Vp9tr31xAHsZC0DqkQ/pZDmj" crossorigin="anonymous"></script>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>

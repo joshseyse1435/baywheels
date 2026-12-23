@@ -1,0 +1,460 @@
+import {$, esc, num, plural, clock, metres, walkMin, at, sfNow, DAYS, KINDS, OPC} from './util.js';
+import {dayCurve} from './charts.js';
+import {cityPage, aboutPage} from './city.js';
+
+const GBFS = 'https://gbfs.lyft.com/gbfs/2.3/bay/en/';
+const COL = {empty: '#ff5a36', low: '#ffc24b', ok: '#54e0b5', full: '#8fb4ff', out: '#ff8a4c', in: '#8fb4ff', even: '#c9d6d2', off: '#5b7475'};
+const SF = [[-122.517, 37.706], [-122.355, 37.835]];
+const wide = () => innerWidth > 860, calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const json = (u, o) => fetch(u, o).then(r => { if (!r.ok) throw new Error(r.status); return r.json(); });
+
+const [S, city, hoods, style] = await Promise.all([json('data/stations.json'), json('data/city.json'), json('data/hoods.json'),
+  json('https://tiles.openfreemap.org/styles/dark')]).catch(e => { $('now').textContent = 'The map could not load. Check your connection and refresh.'; throw e; });
+const byId = new Map(S.map((s, i) => [s.id, i]));
+S.forEach((s, i) => { s.i = i; s.name = s.name.replace(/ - Two Segments$/, ''); s.pos = [s.lon, s.lat]; });
+const H = city.hoods;
+hoods.features.forEach((f, i) => { H[i].i = i; H[i].c = f.properties.c; });
+
+const st = {live: true, ...sfNow(), kind: null, reports: false, what: 'complaints', op: 'Lime', sel: null, hood: null, plan: null, pin: null, playing: false};
+let live = null, liveAt = 0, liveFail = false, loose = [], ready = false;
+
+// ---------- map ----------
+const tint = {background: ['background-color', '#0d2427'], water: ['fill-color', '#06151a'], landuse_park: ['fill-color', '#12332f'],
+  landcover_wood: ['fill-color', '#12332f'], landuse_residential: ['fill-color', '#0d2427'], building: ['fill-color', '#15343a']};
+style.layers = style.layers.filter(l => l.source !== 'ne2_shaded' && !/^(boundary|road_oneway|place_(state|country|city|town|village))/.test(l.id));
+for (const l of style.layers) {
+  l.paint ??= {};
+  if (tint[l.id]) l.paint = {[tint[l.id][0]]: tint[l.id][1]};
+  else if (l.type === 'line' && l['source-layer'] === 'transportation') l.paint['line-color'] = /major|motorway/.test(l.id) ? '#24494e' : '#183a3e';
+  else if (l.type === 'symbol') { l.paint['text-color'] = '#8ca5a4'; l.paint['text-halo-color'] = '#0a1c1f'; }
+}
+const map = new maplibregl.Map({container: 'map', style, bounds: SF, fitBoundsOptions: {padding: wide() ? 30 : 10}, minZoom: 10, maxZoom: 18, pitch: 0,
+  maxBounds: [[-122.75, 37.6], [-122.1, 37.95]], attributionControl: false});
+map.addControl(new maplibregl.AttributionControl({compact: false}));
+map.addControl(new maplibregl.NavigationControl({showCompass: false}), 'bottom-right');
+const whole = () => map.fitBounds(SF, {padding: wide() ? 24 : 8, pitch: 0, bearing: 0, duration: calm ? 0 : 900});
+map.addControl({onAdd() {
+  const d = document.createElement('div'); d.className = 'maplibregl-ctrl maplibregl-ctrl-group home';
+  d.innerHTML = '<button type="button" aria-label="Show the whole city" title="Show the whole city"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button><button type="button" class="near" aria-label="Near me"><svg viewBox="0 0 24 24"><path d="M12 2v4M12 18v4M2 12h4M18 12h4M18 12a6 6 0 1 1-12 0 6 6 0 0 1 12 0z"/></svg></button>';
+  d.firstChild.onclick = whole; d.lastChild.onclick = () => $('nearme').click(); return this.el = d;
+}, onRemove() { this.el.remove(); }}, 'bottom-right');
+const fc = features => ({type: 'FeatureCollection', features});
+const pt = (c, properties, id) => ({type: 'Feature', id, properties, geometry: {type: 'Point', coordinates: c}});
+
+map.on('load', () => {
+  const label = style.layers.find(l => l.type === 'symbol')?.id;
+  map.addSource('hoods', {type: 'geojson', data: hoods});
+  map.addLayer({id: 'hood-fill', type: 'fill', source: 'hoods', paint: {'fill-color': '#1d4a4b', 'fill-opacity': ['case', ['boolean', ['feature-state', 'on'], false], .5, .16]}}, label);
+  map.addLayer({id: 'hood-line', type: 'line', source: 'hoods', paint: {'line-color': '#3b6a6c', 'line-width': ['case', ['boolean', ['feature-state', 'on'], false], 2, .6]}}, label);
+  map.addLayer({id: 'b3d', type: 'fill-extrusion', source: 'openmaptiles', 'source-layer': 'building', minzoom: 14.2, paint: {
+    'fill-extrusion-color': '#1b4046', 'fill-extrusion-opacity': .75, 'fill-extrusion-height': ['coalesce', ['get', 'render_height'], 6], 'fill-extrusion-base': ['coalesce', ['get', 'render_min_height'], 0]}}, label);
+  for (const id of ['lines', 'loose', 'stations']) map.addSource(id, {type: 'geojson', data: fc([])});
+  map.addLayer({id: 'lines', type: 'line', source: 'lines', layout: {'line-cap': 'round'}, paint: {'line-color': ['get', 'c'], 'line-width': ['get', 'w'], 'line-opacity': .85}});
+  map.addLayer({id: 'loose', type: 'circle', source: 'loose', paint: {'circle-color': '#edf3f0', 'circle-opacity': .6, 'circle-radius': ['interpolate', ['linear'], ['zoom'], 11, .9, 16, 4]}});
+  const r = k => ['interpolate', ['exponential', 1.5], ['zoom'], 11, ['*', ['get', 'r'], k], 16, ['*', ['get', 'r'], 3.4 * k]];
+  map.addLayer({id: 'glow', type: 'circle', source: 'stations', paint: {'circle-color': ['get', 'c'], 'circle-radius': r(3), 'circle-blur': 1, 'circle-opacity': ['*', ['get', 'o'], .34]}});
+  map.addLayer({id: 'dots', type: 'circle', source: 'stations', paint: {'circle-color': ['case', ['get', 'ring'], '#0a1c1f', ['get', 'c']], 'circle-radius': r(1),
+    'circle-opacity': ['get', 'o'], 'circle-stroke-color': ['case', ['get', 'sel'], '#ffffff', ['get', 'c']], 'circle-stroke-opacity': ['get', 'o'], 'circle-stroke-width': ['case', ['get', 'sel'], 3, ['get', 'ring'], 1.6, 0]}});
+  map.addLayer({id: 'names', type: 'symbol', source: 'stations', minzoom: 14.3, layout: {'text-field': ['get', 'name'], 'text-size': 12.5, 'text-offset': [0, 1.3], 'text-anchor': 'top', 'text-font': ['Noto Sans Regular'], 'text-optional': true},
+    paint: {'text-color': '#edf3f0', 'text-halo-color': '#0a1c1f', 'text-halo-width': 1.4, 'text-opacity': ['get', 'o']}});
+  for (const l of ['dots', 'hood-fill']) {
+    map.on('mouseenter', l, () => map.getCanvas().style.cursor = 'pointer');
+    map.on('mouseleave', l, () => map.getCanvas().style.cursor = '');
+  }
+  map.on('click', e => {
+    const p = e.point, box = [[p.x - 9, p.y - 9], [p.x + 9, p.y + 9]];
+    const near = st.reports ? [] : map.queryRenderedFeatures(box, {layers: ['dots']});
+    if (near.length) {
+      const best = near.map(f => S[f.id]).sort((a, b) => metres(a.pos, e.lngLat.toArray()) - metres(b.pos, e.lngLat.toArray()))[0];
+      location.hash = 's=' + best.id;
+    } else {
+      const h = map.queryRenderedFeatures(p, {layers: ['hood-fill']})[0];
+      location.hash = h ? 'n=' + h.id : '';
+    }
+  });
+  ready = true;
+  route(); paint();
+});
+
+// ---------- what each station looks like at the chosen time ----------
+const flowAt = (s, k) => at(s.f[st.day][k], st.min);
+function state(s) {
+  if (st.live) {
+    const v = live?.get(s.uuid);
+    if (!v || !v.on) return {k: 'off', r: 1.6};
+    return {k: !v.b ? 'empty' : !v.d ? 'full' : v.b <= 3 ? 'low' : 'ok', r: 2 + Math.sqrt(v.b) * .62};
+  }
+  const o = flowAt(s, 0), i = flowAt(s, 1), sum = o + i, bal = sum ? (i - o) / sum : 0;
+  return {k: sum < .3 ? 'off' : bal > .15 ? 'in' : bal < -.15 ? 'out' : 'even', r: 1.4 + Math.sqrt(sum) * .95};
+}
+let lastPaint = 0;
+function paint() {
+  if (!ready) return;
+  lastPaint = performance.now();
+  const ends = new Set(st.plan ? [st.plan.a.i, st.plan.b.i] : []);
+  map.getSource('stations').setData(fc(st.reports ? [] : S.map(s => {
+    const v = state(s), on = !st.kind || s.kind === st.kind, sel = st.sel === s.i || ends.has(s.i);
+    return pt(s.pos, {c: COL[v.k], r: v.r + (sel ? 1.5 : 0), o: on || sel ? 1 : .1, ring: v.k === 'empty', sel, name: s.name}, s.i);
+  })));
+  map.getSource('loose').setData(fc(st.live && !st.reports && !st.kind ? loose.map(p => pt(p, {})) : []));
+  if (st.reports) {
+    const rows = city[st.what].hoods, max = Math.max(...rows.map(r => r[st.op]));
+    map.setPaintProperty('hood-fill', 'fill-color', ['interpolate', ['linear'], ['at', ['id'], ['literal', rows.map(r => Math.sqrt(r[st.op] / (max || 1)))]], 0, '#12302f', 1, OPC[st.op]]);
+    map.setPaintProperty('hood-fill', 'fill-opacity', .72);
+  } else {
+    map.setPaintProperty('hood-fill', 'fill-color', '#1d4a4b');
+    map.setPaintProperty('hood-fill', 'fill-opacity', ['case', ['boolean', ['feature-state', 'on'], false], .5, .16]);
+  }
+}
+function arc(a, b, bow = .16) {
+  const k = Math.cos(37.77 * Math.PI / 180), dx = (b[0] - a[0]) * k, dy = b[1] - a[1];
+  const c = [(a[0] + b[0]) / 2 - dy * bow / k, (a[1] + b[1]) / 2 + dx * bow];
+  return u => [(1 - u) ** 2 * a[0] + 2 * u * (1 - u) * c[0] + u * u * b[0], (1 - u) ** 2 * a[1] + 2 * u * (1 - u) * c[1] + u * u * b[1]];
+}
+const line = (a, b, c, w) => { const f = arc(a, b); return {type: 'Feature', properties: {c, w}, geometry: {type: 'LineString', coordinates: Array.from({length: 25}, (_, i) => f(i / 24))}}; };
+const setLines = l => ready && map.getSource('lines').setData(fc(l));
+
+// ---------- live feed ----------
+async function poll() {
+  try {
+    const [a, b] = await Promise.all([json(GBFS + 'station_status.json', {cache: 'no-store'}), json(GBFS + 'free_bike_status.json', {cache: 'no-store'})]);
+    live = new Map(a.data.stations.map(x => [x.station_id, {b: x.num_bikes_available, e: x.num_ebikes_available || 0, d: x.num_docks_available, on: x.is_installed && x.is_renting}]));
+    loose = b.data.bikes.filter(x => !x.is_disabled && !x.is_reserved && x.lon > SF[0][0] && x.lon < SF[1][0] && x.lat > SF[0][1] && x.lat < SF[1][1]).map(x => [x.lon, x.lat]);
+    liveAt = a.last_updated; liveFail = false;
+  } catch { liveFail = true; }
+  if (st.live) { Object.assign(st, sfNow()); refresh(); }
+}
+
+// ---------- left panel ----------
+const go = (hash, title, sub, val, color) => `<li><button data-go="${hash}"><b>${esc(title)}</b><small>${esc(sub)}</small><em style="color:${color}">${val}</em></button></li>`;
+function panel() {
+  let h;
+  if (st.reports) {
+    const src = city[st.what], rows = src.hoods.map((r, i) => [H[i], r[st.op]]).sort((a, b) => b[1] - a[1]).slice(0, 10);
+    const total = src.hoods.reduce((n, r) => n + r[st.op], 0);
+    h = `<p class="lead">${num(total)} ${st.op === 'Lyft' ? 'Lyft bike' : st.op + ' scooter'} ${st.what} in the 12 months to ${new Date(src.until + '-15T12:00').toLocaleDateString('en-US', {month: 'long', year: 'numeric'})}.</p>
+      <h3>Most ${st.what}</h3><ul class="list">${rows.map(([x, v]) => go('n=' + x.i, x.name, `${num(v / total * 100)}% of the city’s total`, num(v), OPC[st.op])).join('')}</ul>`;
+  } else if (st.live) {
+    if (!live) h = `<p class="lead">${liveFail ? 'The live feed isn’t answering. Trying again every minute. Typical days still work below.' : 'Counting bikes…'}</p>`;
+    else {
+      const on = S.filter(s => live.get(s.uuid)?.on), b = on.reduce((n, s) => n + live.get(s.uuid).b, 0), empty = on.filter(s => !live.get(s.uuid).b);
+      const pick = on.filter(s => !st.kind || s.kind === st.kind);
+      const V = s => live.get(s.uuid), from = st.pin && !st.kind;
+      const good = pick.filter(s => V(s).b > (from ? 0 : 3)).sort((x, y) => from ? metres(st.pin, x.pos) - metres(st.pin, y.pos) : V(y).b - V(x).b).slice(0, 5);
+      const dry = pick.filter(s => !V(s).b).sort((x, y) => y.perday - x.perday).slice(0, 5);
+      h = `<p class="lead">${num(b)} bikes are docked in San Francisco right now, and ${num(loose.length)} more are parked on the street. ${plural(empty.length, 'station')} ${empty.length === 1 ? 'is' : 'are'} empty.</p>
+        <h3>${from ? 'Closest bikes to you' : 'Plenty of bikes'}</h3><ul class="list">${good.map(s => go('s=' + s.id, s.name, from ? `${walkMin(metres(st.pin, s.pos))} min walk` : H[s.hood].name, V(s).b, COL[V(s).b > 3 ? 'ok' : 'low'])).join('')}</ul>
+        ${dry.length ? `<h3>Popular but empty</h3><ul class="list">${dry.map(s => go('s=' + s.id, s.name, H[s.hood].name, 0, COL.empty)).join('')}</ul>` : ''}
+        <p class="note">${liveFail ? 'Live feed interrupted. Showing' : 'Counts from'} ${new Date(liveAt * 1000).toLocaleTimeString('en-US', {hour: 'numeric', minute: '2-digit', timeZone: 'America/Los_Angeles'})}.</p>`;
+    }
+  } else {
+    const w = st.day ? [st.day === 1 ? 5 : 6] : [0, 1, 2, 3, 4], rate = at(city.hourdow[w[0]].map((_, i) => w.reduce((n, d) => n + city.hourdow[d][i], 0) / w.length), st.min);
+    const net = S.filter(s => !st.kind || s.kind === st.kind).map(s => [s, flowAt(s, 1) - flowAt(s, 0)]).sort((a, b) => b[1] - a[1]);
+    const row = ([s, v]) => go('s=' + s.id, s.name, H[s.hood].name, (v > 0 ? '+' : '−') + Math.abs(v).toFixed(1), COL[v > 0 ? 'in' : 'out']);
+    h = `<p class="lead">Around ${clock(st.min)} on a typical ${DAYS[st.day]}, people start about ${num(rate)} bike rides an hour.</p>
+      <h3>Filling up</h3><ul class="list">${net.filter(x => x[1] > .05).slice(0, 5).map(row).join('')}</ul>
+      <h3>Emptying out</h3><ul class="list">${net.filter(x => x[1] < -.05).slice(-5).reverse().map(row).join('')}</ul>
+      <p class="note">Bikes gained or lost per hour, on average, September to November 2026.</p>`;
+  }
+  $('now').innerHTML = h;
+}
+$('now').addEventListener('click', e => { const b = e.target.closest('[data-go]'); if (b) location.hash = b.dataset.go; });
+
+// ---------- cards ----------
+function lastBike(s, v) {
+  if (!v?.b || !s.am) return '';
+  const t = q => { const i = s.am[q].findIndex(x => x >= v.b); return i < 0 ? null : 300 + i * 5; };
+  const mid = t(0), busy = t(1);
+  if (mid == null && busy == null) return `If ${v.b === 1 ? 'that bike is' : `those ${v.b} bikes are`} still there at 5 am, they usually last past 11 on a weekday.`;
+  return `If ${v.b === 1 ? 'that bike is' : `those ${v.b} bikes are`} still there at 5 am on a weekday, the last one usually goes ${mid == null ? 'after 11 am' : 'by ' + clock(mid)}${busy != null && busy !== mid ? `, or ${clock(busy)} on a busy morning` : ''}.`;
+}
+function stationCard(s) {
+  const v = live?.get(s.uuid), k = KINDS[s.kind];
+  const near = S.filter(x => x !== s && live?.get(x.uuid)?.on && live.get(x.uuid).b > 1).sort((a, b) => metres(s.pos, a.pos) - metres(s.pos, b.pos))[0];
+  const o = flowAt(s, 0), i = flowAt(s, 1);
+  return `<h2>${esc(s.name)}</h2><p class="sub">${esc(H[s.hood].name)}${k ? `. ${k[1]}.` : '. New station.'}</p>
+    ${v ? `<div class="counts"><div><b>${v.b}</b>bikes now</div><div><b>${v.e}</b>electric</div><div><b>${v.d}</b>open docks</div></div>` : ''}
+    ${v && !v.on ? '<p class="verdict">Not renting right now.</p>' : v && !v.b && near ? `<p class="verdict">Empty. ${esc(near.name)} has ${live.get(near.uuid).b}, ${walkMin(metres(s.pos, near.pos))} min away on foot.</p>` : ''}
+    <p class="note">${lastBike(s, v)}</p>
+    ${s.days[st.day] ? `<h3>A typical ${DAYS[st.day]}</h3><div class="keys"><span><i style="background:var(--out)"></i>Leaving</span><span><i style="background:var(--in)"></i>Arriving</span></div>${dayCurve(s.f[st.day], st.min)}
+    <p class="note">Around ${clock(st.min)}: ${o.toFixed(1)} leave and ${i.toFixed(1)} arrive per hour.</p>` : ''}
+    ${s.to.length ? `<h3>Where people ride from here</h3><ul class="list">${s.to.slice(0, 5).map(([j, c, m]) => go('s=' + S[j].id, S[j].name, `usually ${m} min`, num(c), COL.ok)).join('')}</ul>` : ''}
+    <div class="acts"><a class="primary" target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&travelmode=walking&destination=${s.lat},${s.lon}">Directions</a><button data-share>Copy link</button></div>`;
+}
+function hoodCard(h) {
+  const mine = S.filter(s => s.hood === h.i), v = mine.map(s => live?.get(s.uuid)).filter(x => x?.on);
+  const to = city.hoodroutes.filter(r => r[0] === h.i && r[1] !== h.i).slice(0, 5);
+  const rep = w => ['Lime', 'Spin', 'Lyft'].map(o => `${o} ${num(city[w].hoods[h.i][o])}`).join(', ');
+  return `<h2>${esc(h.name)}</h2><p class="sub">${plural(h.stations, 'station')}, ${plural(h.docks, 'dock')}</p>
+    ${v.length ? `<div class="counts"><div><b>${num(v.reduce((n, x) => n + x.b, 0))}</b>bikes now</div><div><b>${v.filter(x => !x.b).length}</b>empty stations</div><div><b>${num(h.out[0])}</b>rides a weekday</div></div>` : ''}
+    ${to.length ? `<h3>Where people ride from here</h3><ul class="list">${to.map(([, j, c, m]) => go('n=' + j, H[j].name, `usually ${m} min`, num(c), COL.ok)).join('')}</ul>` : ''}
+    <h3>Reports in the last 12 months of records</h3><p class="note" style="margin:0">Complaints: ${rep('complaints')}<br>Parking citations: ${rep('citations')}</p>
+    ${h.stations ? '<div class="acts"><button class="primary" data-from>Plan a ride from here</button><button data-share>Copy link</button></div>' : ''}`;
+}
+function card() {
+  const s = st.sel != null ? S[st.sel] : null, h = st.hood != null ? H[st.hood] : null, c = $('card');
+  c.hidden = !s && !h;
+  if (c.hidden) return;
+  const y = c.scrollTop;
+  c.innerHTML = '<button class="x" aria-label="Close">×</button>' + (s ? stationCard(s) : hoodCard(h));
+  c.scrollTop = y;
+}
+$('card').addEventListener('click', async e => {
+  const t = e.target.closest('button'); if (!t) return;
+  if (t.matches('.x')) location.hash = '';
+  else if (t.dataset.go) location.hash = t.dataset.go;
+  else if ('from' in t.dataset) { $('pf').value = st.hood; location.hash = ''; $('rail').classList.add('open'); $('pt').focus(); }
+  else if ('share' in t.dataset) { try { await navigator.clipboard.writeText(location.href); toast('Link copied'); } catch { toast('Copy the address from your browser bar'); } }
+});
+let toastT;
+function toast(m) { $('toast').textContent = m; $('toast').hidden = false; clearTimeout(toastT); toastT = setTimeout(() => $('toast').hidden = true, 3500); }
+
+// ---------- plan a ride ----------
+const usable = H.filter(h => h.stations).sort((a, b) => a.name.localeCompare(b.name));
+function fillPlan() {
+  const opts = usable.map(h => `<option value="${h.i}">${esc(h.name)}</option>`).join(''), f = $('pf').value;
+  $('pf').innerHTML = (st.pin ? '<option value="pin">my pin</option>' : '') + opts;
+  $('pf').value = st.pin ? 'pin' : f || H.find(h => h.name === 'Mission').i;
+  if (!$('pt').value) { $('pt').innerHTML = opts; $('pt').value = H.find(h => h.name.startsWith('Financial')).i; }
+}
+$('pm').innerHTML = Array.from({length: 38}, (_, i) => 330 + i * 30).map(m => `<option value="${m}"${m === 510 ? ' selected' : ''}>${clock(m)}</option>`).join('');
+$('pd').onchange = () => $('pmwrap').hidden = $('pd').value === 'now';
+function plan(from, to, day, min) {
+  const now = day === 'now', d = now ? sfNow().day : +day, t = now ? sfNow().min : +min;
+  const V = s => live?.get(s.uuid), F = (s, k) => at(s.f[d][k], t), pin = from === 'pin' ? st.pin : null;
+  let A = pin ? S.filter(s => metres(pin, s.pos) < 1200).sort((a, b) => metres(pin, a.pos) - metres(pin, b.pos)).slice(0, 12) : S.filter(s => s.hood === +from);
+  let B = S.filter(s => s.hood === +to);
+  if (now) { A = A.filter(s => V(s)?.on && V(s).b); B = B.filter(s => V(s)?.on && V(s).d); }
+  // now: enough bikes / docks. later: stations that usually gain bikes there, and free up docks here
+  const sa = s => (now ? Math.min(V(s).b, 6) / 6 * 2 : Math.max(-1, Math.min(1, F(s, 1) - F(s, 0)))) + Math.log1p(s.perday) * .25 - (pin ? metres(pin, s.pos) / 250 : 0);
+  const sb = s => (now ? Math.min(V(s).d, 6) / 6 * 2 : Math.max(-1, Math.min(1, F(s, 0) - F(s, 1)))) + Math.log1p(s.perday) * .25;
+  A.sort((x, y) => sa(y) - sa(x)); 
+  B.sort((x, y) => sb(y) - sb(x));
+  // best pair, trading station quality against ride length
+  let a, b, best = -Infinity;
+  for (const x of A.slice(0, 15)) for (const y of B.slice(0, 15)) {
+    const v = sa(x) + sb(y) - metres(x.pos, y.pos) / 1200;
+    if (x !== y && v > best) { best = v; a = x; b = y; }
+  }
+  if (!a || !b) return null;
+  const known = a.to.find(x => x[0] === b.i), ride = known ? known[2] : Math.max(3, Math.round(2 + metres(a.pos, b.pos) * 1.3 / 220));
+  const walk = pin ? walkMin(metres(pin, a.pos)) : 0;
+  return {a, b, a2: A.find(s => s !== a && s !== b), b2: B.find(s => s !== b && s !== a), ride, known: !!known, walk, now, d, t, F, V};
+}
+function showPlan(p) {
+  st.plan = p;
+  if (!p) { $('planout').innerHTML = '<p class="note">No station fits that right now. Try a neighborhood nearby, or another time.</p>'; setLines([]); return paint(); }
+  const {a, b, a2, b2, V, F} = p, t0 = p.t + p.walk;
+  const says = (s, k) => p.now ? (k ? plural(V(s).d, 'open dock') : `${plural(V(s).b, 'bike')}, ${V(s).e} electric`)
+    : F(s, 1) - F(s, 0) > .3 ? (k ? 'usually filling up then' : 'usually gaining bikes then') : F(s, 0) - F(s, 1) > .3 ? (k ? 'docks usually opening up then' : 'usually losing bikes then') : 'usually steady then';
+  $('planout').innerHTML = `<ol class="steps">
+    <li><small>${clock(t0)}${p.walk ? `, after a ${p.walk} min walk` : ''}</small><button data-go="s=${a.id}">${esc(a.name)}</button><small>${says(a, 0)}</small></li>
+    <li><small>${clock(t0 + p.ride)}, about ${p.ride} min riding</small><button data-go="s=${b.id}">${esc(b.name)}</button><small>${says(b, 1)}</small></li></ol>
+    <p class="note">${a2 ? `Backup bike: ${esc(a2.name)}. ` : ''}${b2 ? `Backup dock: ${esc(b2.name)}. ` : ''}${p.known ? 'Ride time is what people usually take.' : 'Ride time is estimated from distance.'}</p>`;
+  $('planout').querySelectorAll('[data-go]').forEach(x => x.onclick = () => location.hash = x.dataset.go);
+  setLines([line(a.pos, b.pos, '#edf3f0', 3)]);
+  fit([a.pos, b.pos, ...(p.walk ? [st.pin] : [])]);
+  paint();
+}
+$('go').onclick = () => {
+  const day = $('pd').value;
+  if (day === 'now' && !live) return toast('Live counts haven’t arrived yet. Try a typical weekday.');
+  if (day === 'now') setLive(); else setTime(+$('pm').value, +day);
+  st.sel = st.hood = null; history.replaceState(null, '', location.pathname); 
+  const p = plan($('pf').value, $('pt').value, day, $('pm').value);
+  card(); hoodState(); showPlan(p); $('rail').classList.add('open');
+};
+function fit(pts, z = 15.5) {
+  const b = pts.reduce((b, p) => b.extend(p), new maplibregl.LngLatBounds(pts[0], pts[0]));
+  const move = () => map.fitBounds(b, {padding: wide() ? {top: 90, bottom: 90, left: 60, right: $('card').hidden ? 70 : 380} : {top: 80, bottom: 40, left: 40, right: 60}, maxZoom: z, duration: calm ? 0 : 1100});
+  if (wide()) move(); else setTimeout(move, 350);   // the panel changes the map's height first
+}
+
+// ---------- links: #s=station  #n=neighborhood  #r=from,to  #city  #about ----------
+function hoodState() { if (ready) H.forEach(h => map.setFeatureState({source: 'hoods', id: h.i}, {on: st.hood === h.i})); }
+function route() {
+  const h = decodeURIComponent(location.hash.slice(1)), sheet = $('sheet'), was = !sheet.hidden;
+  sheet.hidden = h !== 'city' && h !== 'about';
+  $('app').inert = !sheet.hidden;
+  document.title = h === 'city' ? 'The city in numbers | Fogline' : h === 'about' ? 'About | Fogline' : 'Fogline';
+  if (!sheet.hidden) { stop(); (h === 'city' ? cityPage : aboutPage)(sheet, city, S); sheet.scrollTop = 0; sheet.querySelector('a').focus({preventScroll: true}); return; }
+  if (was) sheet.replaceChildren();
+  const [k, v = ''] = h.split('=');
+  st.sel = k === 's' ? byId.get(v) ?? null : null;
+  st.hood = k === 'n' && H[+v] ? +v : null;
+  if (h && !wide()) $('rail').classList.remove('open');
+  if (h) { st.plan = null; $('planout').replaceChildren(); }
+  hoodState(); card(); $('card').scrollTop = 0;
+  if (!ready) return;
+  if (st.sel != null) {
+    const s = S[st.sel], max = s.to[0]?.[1] || 1;
+    document.title = `${s.name} | Fogline`;
+    setLines(s.to.slice(0, 5).map(([j, c]) => line(s.pos, S[j].pos, COL.ok, 1 + c / max * 3.5)));
+    if (st.reports) toggleReports(false);
+    map.easeTo({center: s.pos, zoom: Math.max(map.getZoom(), 14.4), offset: wide() ? [-160, 0] : [0, -(innerHeight - 244) * .22], duration: calm ? 0 : 900});
+  } else if (st.hood != null) {
+    const x = H[st.hood], to = city.hoodroutes.filter(r => r[0] === x.i && r[1] !== x.i).slice(0, 5);
+    document.title = `${x.name} | Fogline`;
+    setLines(st.reports ? [] : to.map(r => line(x.c, H[r[1]].c, COL.ok, 1 + r[2] / to[0][2] * 4)));
+  } else if (k === 'r') {
+    const [a, b] = v.split(',').map(x => S[byId.get(x)]);
+    if (a && b) { setLines([line(a.pos, b.pos, '#edf3f0', 4)]); fit([a.pos, b.pos]); toast(`${a.name} to ${b.name}`); }
+  } else if (!st.plan) setLines([]);
+  paint();
+}
+addEventListener('hashchange', route);
+addEventListener('keydown', e => { if (e.key === 'Escape' && e.target !== $('q')) location.hash = ''; });
+
+// ---------- time ribbon: the slider is the day's ride volume ----------
+const DOW = d => d === 0 ? [0, 1, 2, 3, 4] : [d === 1 ? 5 : 6];
+function skyline() {
+  const c = $('skyline'), W = c.clientWidth, Hh = c.clientHeight, r = devicePixelRatio || 1;
+  c.width = W * r; c.height = Hh * r;
+  const g = c.getContext('2d'); g.scale(r, r);
+  const w = DOW(st.day), prof = Array.from({length: 24}, (_, h) => w.reduce((n, d) => n + city.hourdow[d][h], 0) / w.length), max = Math.max(...city.hourdow.flat());
+  const base = Hh - 16, n = Math.floor(W / 5), x0 = st.min / 1440 * W;
+  for (let i = 0; i < n; i++) {
+    const v = at(prof, (i + .5) / n * 1440), h = Math.max(1.5, v / max * (base - 3));
+    g.fillStyle = i * W / n < x0 ? '#ff8a4c' : '#2f5559';
+    g.fillRect(i * W / n, base - h, W / n - 1.5, h);
+  }
+  g.fillStyle = '#9db4b3'; g.font = '12px "Schibsted Grotesk", sans-serif'; g.textAlign = 'center';
+  for (const h of [3, 6, 9, 12, 15, 18, 21]) if (W > 420 || h % 6 === 0) g.fillText(clock(h * 60), h / 24 * W, Hh - 2);
+  g.fillStyle = '#edf3f0'; g.fillRect(x0 - 1, 0, 2, base);
+}
+function ribbon() {
+  $('time').textContent = clock(st.live ? st.min : Math.floor(st.min / 5) * 5);
+  $('day').textContent = st.live ? (liveFail ? 'Feed offline' : 'Live') : ['Weekday', 'Saturday', 'Sunday'][st.day];
+  $('slider').value = st.min; $('slider').setAttribute('aria-valuetext', `${clock(st.min)}, ${st.live ? 'live' : DAYS[st.day]}`);
+  document.querySelectorAll('#days button').forEach(b => b.setAttribute('aria-pressed', b.dataset.d === (st.live ? 'live' : String(st.day))));
+  skyline();
+}
+function setTime(min, day = st.day) { st.live = false; st.min = min; st.day = day; if (st.reports) toggleReports(false); loadDay(); refresh(); }
+function setLive() { stop(); if (st.reports) toggleReports(false); st.live = true; Object.assign(st, sfNow()); refresh(); }
+function refresh() { ribbon(); panel(); legend(); card(); paint(); }
+$('slider').oninput = e => { const p = st.playing; setTime(+e.target.value); st.playing = p; };
+$('days').onclick = e => { const d = e.target.dataset.d; if (d === 'live') setLive(); else if (d) setTime(st.min, +d); };
+new ResizeObserver(() => { skyline(); size(); }).observe($('stage'));
+
+// ---------- riders ----------
+const dayData = {}, cv = $('riders'), g = cv.getContext('2d');
+function size() { const r = devicePixelRatio || 1; cv.width = cv.clientWidth * r; cv.height = cv.clientHeight * r; g.setTransform(r, 0, 0, r, 0, 0); }
+function loadDay() {
+  const k = ['wd', 'sat', 'sun'][st.day];
+  dayData[k] ??= json(`data/day-${k}.json`).then(rows => dayData[k] = rows.map(([t, d, a, b, e]) => ({t, d, e, f: arc(S[a].pos, S[b].pos)}))).catch(() => { delete dayData[k]; toast('Riders for this day could not load'); return []; });
+  return dayData[k];
+}
+function riders() {
+  g.clearRect(0, 0, cv.clientWidth, cv.clientHeight);
+  const rows = dayData[['wd', 'sat', 'sun'][st.day]];
+  if (st.live || st.reports || !Array.isArray(rows)) return;
+  let lo = 0, hi = rows.length;
+  while (lo < hi) { const m = (lo + hi) >> 1; if (rows[m].t < st.min - 120) lo = m + 1; else hi = m; }
+  const big = Math.max(1.3, Math.min(3.5, (map.getZoom() - 10) * .8));
+  g.lineCap = 'round';
+  for (const [e, c] of [[0, '#edf3f0'], [1, '#ffd9a0']]) {
+    const tail = new Path2D(), head = new Path2D();
+    for (let i = lo; i < rows.length && rows[i].t <= st.min; i++) {
+      const x = rows[i], u = (st.min - x.t) / x.d;
+      if (u > 1 || x.e !== e) continue;
+      const p = map.project(x.f(u)), q = map.project(x.f(Math.max(0, u - .14)));
+      tail.moveTo(q.x, q.y); tail.lineTo(p.x, p.y); head.moveTo(p.x + big, p.y); head.arc(p.x, p.y, big, 0, 7);
+    }
+    g.globalAlpha = .38; g.strokeStyle = c; g.lineWidth = big; g.stroke(tail);
+    g.globalAlpha = .95; g.fillStyle = c; g.fill(head);
+  }
+  g.globalAlpha = 1;
+}
+let last = 0, slow = 0;
+function tick(now) {
+  if (st.playing) {
+    st.min = (st.min + Math.min(100, now - last) / 1000 * 20) % 1440;   // a day in 72 seconds
+    ribbon();
+    if (now - lastPaint > 220) paint();
+    if (now - slow > 900) { slow = now; panel(); card(); }
+  }
+  last = now; riders(); requestAnimationFrame(tick);
+}
+const ICON = {play: 'M8 5v14l11-7z', pause: 'M7 5h4v14H7zM13 5h4v14h-4z'};
+function stop() { st.playing = false; $('play').querySelector('path').setAttribute('d', ICON.play); $('play').setAttribute('aria-label', 'Play the day'); }
+$('play').onclick = () => {
+  if (st.playing) return stop();
+  if (st.live) setTime(5 * 60, st.day); else loadDay();
+  st.playing = true; $('play').querySelector('path').setAttribute('d', ICON.pause); $('play').setAttribute('aria-label', 'Pause');
+};
+
+// ---------- filters, legend ----------
+$('filters').innerHTML = Object.entries(KINDS).map(([k, v]) => `<button data-k="${k}" aria-pressed="false" title="${v[1]}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${v[2]}"/></svg>${v[0]}</button>`).join('')
+  + '<span class="sep"></span><button id="rep" aria-pressed="false" title="Complaints and citations for Lime, Spin and Lyft"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h3l3 12M11 18a2.5 2.5 0 1 0 0-.1M17 12v3M11 16h6M4 18a2 2 0 1 0 4 0 2 2 0 0 0-4 0"/></svg>Scooter reports</button>';
+$('filters').onclick = e => {
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.id === 'rep') { toggleReports(!st.reports); if (st.reports) { stop(); if (st.sel != null) location.hash = ''; } }
+  else { if (st.reports) toggleReports(false); st.kind = st.kind === b.dataset.k ? null : b.dataset.k; }
+  marks(); refresh();
+};
+function marks() { document.querySelectorAll('#filters button').forEach(b => b.setAttribute('aria-pressed', b.id === 'rep' ? st.reports : b.dataset.k === st.kind)); }
+function toggleReports(on) { st.reports = on; if (on) { st.kind = null; setLines([]); whole(); } marks(); }
+let legendKey = '';
+function legend() {
+  const key = st.reports ? `r${st.op}${st.what}` : st.live ? 'l' : 't';
+  if (key === legendKey) return;
+  legendKey = key;
+  const i = (c, t, x = '') => `<span><i class="${x}" style="background:${c}"></i>${t}</span>`;
+  const sel = (id, o, v) => `<select id="${id}" aria-label="${id === 'lo' ? 'Company' : 'Report type'}">${o.map(x => `<option${x === v ? ' selected' : ''}>${x}</option>`).join('')}</select>`;
+  $('legend').innerHTML = st.reports ? `<span>${sel('lo', ['Lime', 'Spin', 'Lyft'], st.op)} ${sel('lw', ['complaints', 'citations'], st.what)}</span>${i('#12302f', 'Few')}${i(OPC[st.op], 'Many')}`
+    : st.live ? i('', 'Empty', 'ring') + i(COL.low, '1 to 3 bikes') + i(COL.ok, '4 or more') + i(COL.full, 'No open docks')
+    : i(COL.in, 'Gaining bikes') + i(COL.even, 'Even') + i(COL.out, 'Losing bikes');
+}
+$('legend').onchange = e => { st[e.target.id === 'lo' ? 'op' : 'what'] = e.target.value; refresh(); };
+
+// ---------- search ----------
+const hay = [...H.filter(h => h.stations).map(h => ({t: h.name, s: 'Neighborhood', go: 'n=' + h.i})), ...S.map(s => ({t: s.name, s: H[s.hood].name, go: 's=' + s.id, w: s.perday}))];
+const norm = s => s.toLowerCase().replace(/[^a-z0-9 ]/g, ' ').replace(/\b(street|and|at|avenue|ave|st)\b/g, ' ').replace(/\s+/g, ' ').trim();
+hay.forEach(x => x.n = norm(x.t));
+let hits = [], cur = -1;
+function search() {
+  const q = norm($('q').value), words = q.split(' ').filter(Boolean);
+  hits = words.length ? hay.filter(x => words.every(w => x.n.includes(w))).sort((a, b) => (b.n.startsWith(q) - a.n.startsWith(q)) || (b.w || 999) - (a.w || 999)).slice(0, 7) : [];
+  if ($('q').value.trim().length > 4) hits.push({t: `Look up “${$('q').value.trim()}” as an address`, s: 'Sends this text to OpenStreetMap', addr: $('q').value.trim()});
+  cur = hits.length ? 0 : -1; drawHits();
+}
+function drawHits() {
+  $('hits').hidden = !hits.length; $('q').setAttribute('aria-expanded', !!hits.length);
+  $('hits').innerHTML = hits.map((x, i) => `<li role="option" id="hit${i}" data-i="${i}" aria-selected="${i === cur}">${esc(x.t)}<span>${esc(x.s)}</span></li>`).join('');
+  $('q').setAttribute('aria-activedescendant', cur >= 0 ? 'hit' + cur : '');
+}
+async function choose(x) {
+  if (!x) return;
+  hits = []; drawHits(); $('q').blur();
+  if (x.go) { $('q').value = ''; location.hash = x.go; return; }
+  try {
+    const r = await json('https://nominatim.openstreetmap.org/search?' + new URLSearchParams({format: 'jsonv2', limit: 1, countrycodes: 'us', bounded: 1, viewbox: [SF[0][0], SF[1][1], SF[1][0], SF[0][1]].join(), q: x.addr}));
+    if (r[0]) setPin([+r[0].lon, +r[0].lat]); else toast('No San Francisco address matched that');
+  } catch { toast('Address search isn’t answering. Try a station or neighborhood.'); }
+}
+$('q').oninput = search; $('q').onfocus = search;
+$('q').onblur = () => setTimeout(() => { hits = []; drawHits(); }, 150);
+$('q').onkeydown = e => {
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); if (hits.length) { cur = (cur + (e.key === 'ArrowDown' ? 1 : hits.length - 1)) % hits.length; drawHits(); } }
+  else if (e.key === 'Enter') choose(hits[cur]); else if (e.key === 'Escape') { $('q').value = ''; hits = []; drawHits(); }
+};
+$('hits').onmousedown = e => { const li = e.target.closest('li'); if (li) { e.preventDefault(); choose(hits[+li.dataset.i]); } };
+
+let pinMark;
+function setPin(p) {
+  st.pin = p; pinMark?.remove();
+  const el = document.createElement('div'); el.className = 'pin';
+  pinMark = new maplibregl.Marker({element: el}).setLngLat(p).addTo(map);
+  fillPlan(); location.hash = ''; setLive();
+  map.easeTo({center: p, zoom: 15, duration: calm ? 0 : 1000}); $('rail').classList.add('open');
+}
+$('nearme').onclick = () => navigator.geolocation ? navigator.geolocation.getCurrentPosition(p => {
+  const c = [p.coords.longitude, p.coords.latitude];
+  if (c[0] < SF[0][0] || c[0] > SF[1][0] || c[1] < SF[0][1] || c[1] > SF[1][1]) toast('You’re outside San Francisco, so there’s nothing nearby to show'); else setPin(c);
+}, () => toast('Couldn’t get your location. Search an address instead.')) : toast('This browser can’t share a location');
+$('logo').onclick = whole;
+$('grab').onclick = () => $('rail').classList.toggle('open');
+
+fillPlan(); refresh(); size(); requestAnimationFrame(tick);
+poll(); setInterval(() => { if (!document.hidden) poll(); }, 60000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() / 1000 - liveAt > 70) poll(); });
