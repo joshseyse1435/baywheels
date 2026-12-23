@@ -136,14 +136,29 @@ h2{font-size:20px;font-weight:700;letter-spacing:-.01em}
 .calgrid button:hover:not(:disabled),.calgrid button:focus-visible{outline:2px solid var(--ink);outline-offset:0}.calgrid button[aria-pressed=true]{background:var(--ink);color:var(--bg);font-weight:700}
 #cal p{min-height:44px;margin-top:10px;font-size:15px}#cal small{display:block;color:var(--dim);font-size:13px;margin-top:4px}
 .flat .turn,.flat .maplibregl-ctrl-compass{display:none!important}
+#mine p{color:var(--dim);margin-top:6px}#mineout h2{font-size:32px;line-height:1.1;letter-spacing:-.02em}#mineout>p{color:var(--ink)}#mineout .note{color:var(--dim);font-size:15px;margin-top:10px}#mineout .list{margin-top:10px}
+#walk{background:none;border:0;border-bottom:1px solid var(--dim);padding:0;cursor:pointer}#walk option{background:var(--bg2)}#mine .field .hits{top:48px}
+.flag{background:var(--ink);color:var(--bg);font-size:13px;font-weight:700;line-height:1;padding:5px 8px;border-radius:4px;pointer-events:none}
+.telling #top,.telling #rail,.telling #ribbon,.telling #filters,.telling #legend,.telling #card,.telling .maplibregl-ctrl-group,.telling .flag{display:none!important}
+.telling .maplibregl-ctrl-bottom-right{z-index:6}
+#app.telling{grid-template:minmax(0,1fr)/minmax(0,1fr);grid-template-areas:"stage"}
+#story{position:absolute;inset:0;z-index:5;pointer-events:none;display:flex;flex-direction:column;justify-content:space-between;background:linear-gradient(#07161a99,transparent 120px,transparent 52%,#07161ae6 92%)}
+#story button{pointer-events:auto}
+.storytop{display:flex;align-items:center;gap:8px;padding:16px 24px}.storytop>button{min-height:44px;padding:0 12px;font-weight:500;white-space:nowrap}.storytop>button:hover{text-decoration:underline}
+.bars{flex:1;display:flex;gap:5px}.bars button{flex:1;height:44px;display:flex;align-items:center;position:relative}.bars button::before{content:"";position:absolute;inset:20px 0;border-radius:2px;background:#edf3f04d}.bars i{position:relative;display:block;height:4px;border-radius:2px;background:var(--ink)}
+.tale{padding:0 24px 44px;max-width:760px}.tale h1{font-size:clamp(32px,5vw,60px);line-height:1.04;letter-spacing:-.03em;text-wrap:balance}
+.tale .say{font-size:clamp(17px,1.7vw,21px);line-height:1.4;margin-top:12px;max-width:54ch;min-height:2.8em}
+.tale .now{display:flex;align-items:baseline;gap:12px;margin-bottom:8px;font-variant-numeric:tabular-nums}.tale .now b{font-size:26px}.tale .now span{font-size:17px}
+.does{display:flex;gap:8px;margin-top:18px}.does button{min-width:48px;min-height:48px;display:grid;place-items:center;border-radius:6px;border:1px solid #edf3f066;background:#0a1c1f99}.does button:hover{border-color:var(--ink)}.does button:not([aria-label]){padding:0 20px}.does .primary{width:auto;border:0;background:var(--orange)}.does svg{width:24px;fill:currentColor}.does svg.stroke{fill:none;stroke:currentColor;stroke-width:2}
 @media(max-width:1240px){#nearme{display:none}#top{gap:16px}nav{gap:16px}}
 @media(max-width:860px){
  #cal{right:8px;left:8px;width:auto;bottom:calc(100% + 6px)}#pickname{display:none}
  #app{grid-template:104px minmax(0,1fr) auto 92px/minmax(0,1fr);grid-template-areas:"top" "stage" "rail" "ribbon"}
  #top{flex-wrap:wrap;gap:8px 12px;padding:6px 12px;align-content:center}#brand{width:auto}#logo{font-size:0;gap:0}#searchbox{order:2;flex:1 1 0;max-width:none}nav{order:3}#brand{flex:1 0 100%}#mode{flex:1}#mode button{flex:1 1 auto;padding:0 4px;font-size:15px;white-space:nowrap}nav{gap:14px}nav a:last-child,#nearme{display:none}nav a[href="#city"]{font-size:0}nav a[href="#city"]::after{content:"Numbers";font-size:16px}
  #rail{border:0;border-top:1px solid var(--line);max-height:46dvh;height:96px;overflow:hidden;transition:height .25s}
- #rail.open{height:46dvh;overflow:auto}
+ #rail:not(.open):has(#mine:not([hidden]) #mineout:not([hidden])){height:150px}#rail.open{height:46dvh;overflow:auto}
  #grab{display:block;position:sticky;top:0;width:100%;height:22px;background:var(--bg);z-index:2}#grab::after{content:"";display:block;width:42px;height:4px;border-radius:2px;background:var(--dim);margin:0 auto}
+ .storytop{padding:8px 12px;gap:2px}.storytop>button{padding:0 8px;font-size:15px}.bars{gap:3px}.tale{padding:0 16px 48px}.tale .say{min-height:5.6em}#app.telling{grid-template:minmax(0,1fr)/minmax(0,1fr);grid-template-areas:"stage"}#mineout h2{font-size:26px}nav a[href="#story"]{display:none}
  #rail section{padding:4px 16px 18px}#rail section+section{padding-top:18px}
  #filters{flex-wrap:nowrap;overflow-x:auto;pointer-events:auto;scrollbar-width:none;right:0;left:0;padding:0 10px;top:10px}#filters button{flex:none;min-height:42px}
  #card{top:auto;bottom:0;left:0;right:0;width:auto;max-height:62%;border-radius:12px 12px 0 0}

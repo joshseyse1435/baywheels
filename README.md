@@ -17,6 +17,11 @@ plus a gaining/losing timeline built from our own recordings. It is flat and see
 60-90 KB file, `app/data/days/<date>.bin`, 5 bytes a ride, written by `scripts/build_days.py <trip csv>...` and read by `js/days.js`. For
 scooters, only recorded days can be opened.
 
+**My station:** `js/mine.js` turns the live count and forecast into "Leave by 7:55 am". The choice stays in the browser's localStorage.
+
+**The story:** `js/story.js` plays seven scenes on the map in about a minute, on a first visit or from `#story`. Each scene has a link
+(`#story=dawn`, `rush`, `home`, `park`, `storm`, `scooters`, `you`). Its numbers are computed from the ride data; the days are set at the top of the file.
+
 **3D:** `js/scene.js` is one WebGL layer inside MapLibre: bike towers, ride arcs and moving riders, sharing depth with
 real terrain (AWS Terrain Tiles, drawn 1.5x) and OpenStreetMap buildings. `scripts/build_city3d.py` rebuilds `ground.json` and `towers.json`.
 
@@ -31,7 +36,7 @@ real terrain (AWS Terrain Tiles, drawn 1.5x) and OpenStreetMap buildings. `scrip
 **Deploy to Vercel:** import this repo at https://vercel.com/new and press Deploy. `vercel.json` sets the folder and security headers.
 Only `app/` and the `api/` function are served. After that, every push to `main` updates the site.
 
-**Links:** `#s=SF-J29` station, `#n=22` neighborhood, `#r=from,to` route, `#trip`, `#scooters`, `#city`, `#about`.
+**Links:** `#s=SF-J29` station, `#n=22` neighborhood, `#r=from,to` route, `#trip`, `#scooters`, `#story`, `#city`, `#about`.
 
 **Refresh the data:** download the last three months of ride files, then
 `python3 -I scripts/build_app_data.py <month.csv>...` rewrites `app/data/`, and `scripts/build_days.py` the calendar days. The three replay days are set in the script,

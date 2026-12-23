@@ -24,6 +24,7 @@
     </div>
     <nav>
       <button id="nearme" type="button">Near me</button>
+      <a href="#story">Story</a>
       <a href="#city">The city in numbers</a>
       <a href="#about">About</a>
     </nav>
@@ -46,6 +47,15 @@
       <p>Search an address above, or use your location, to see the closest ones.</p>
       <button id="findme" class="primary" type="button">Use my location</button>
     </section>
+    <section id="mine" hidden>
+      <div id="minepick">
+        <h2>When should you leave?</h2>
+        <p>Pick your station to see when its bikes usually run out.</p>
+        <div class="field"><input id="mq" type="search" placeholder="Station or address" aria-label="Your station or address" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="mql"><ul id="mql" class="hits" role="listbox" hidden></ul></div>
+        <button id="mineme" class="link" type="button">Use my location</button>
+      </div>
+      <div id="mineout" aria-live="polite"></div>
+    </section>
     <section id="now"></section>
   </aside>
 
@@ -54,6 +64,7 @@
     <div id="filters" role="group" aria-label="Filters"></div>
     <div id="card" hidden></div>
     <div id="legend"></div>
+    <div id="story" role="region" aria-label="San Francisco’s day in one minute" hidden></div>
     <div id="toast" role="status" hidden></div>
   </main>
 

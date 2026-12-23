@@ -6,6 +6,8 @@ import {loadRides, got, NONE} from './days.js';
 import {drawCalendar, long} from './calendar.js';
 import {forecast, chance} from './forecast.js';
 import {makeScene, groundFrom, seaLevel, TALL} from './scene.js';
+import {answer, morning, recallMine, saveMine} from './mine.js';
+import {makeStory, seenStory} from './story.js';
 import {compare, advice, price} from './trip.js';
 import {cityPage, aboutPage} from './city.js';
 
@@ -109,6 +111,7 @@ map.once('style.load', () => {   // not 'load': our towers must appear even if t
     return f.length ? {scoot: f.sort((a, b) => metres(a.pos, c) - metres(b.pos, c))[0]} : null;
   };
   map.on('click', e => {
+    if (st.telling) return;
     const hit = st.reports || st.mode === 'trip' ? null : hitAt(e.point);
     if (hit?.scoot) return pickScooter(hit.scoot);
     if (hit?.s != null) { location.hash = 's=' + S[hit.s].id; return; }
@@ -118,8 +121,9 @@ map.once('style.load', () => {   // not 'load': our towers must appear even if t
   });
   // the first view shifts once the hills arrive, so settle into it, unless someone has already moved the map
   let touched = false; for (const t of ['mousedown', 'touchstart', 'wheel']) map.once(t, () => touched = true);
-  map.once('idle', () => { if (!touched && !location.hash && bikeMode()) whole(); });
-  ready = true; flat(scootMode(), true);
+  map.once('idle', () => { if (!touched && !location.hash && bikeMode()) { if (mine) flyMine(); else whole(); } });
+  ready = true; flat(scootMode(), true); flag();
+  if (!location.hash && !mine && !calm && !seenStory()) history.replaceState(null, '', '#story');
   route(); paint();
 });
 
@@ -247,7 +251,7 @@ function panel() {
       h = `<p class="lead">${num(b)} bikes are docked in San Francisco right now, and ${num(loose.length)} more are parked on the street. ${plural(empty.length, 'station')} ${empty.length === 1 ? 'is' : 'are'} empty.</p>
         ${need ? `<p class="note">${plural(pick.length, 'station')} match “${need[0]}”.</p>` : ''}<h3>${from ? (need ? 'Closest matches to you' : 'Closest bikes to you') : need ? need[5] : 'Plenty of bikes'}</h3><ul class="list">${good.map(s => go('s=' + s.id, s.name, from ? `${walkMin(metres(st.pin, s.pos))} min walk` : H[s.hood].name, amount(s), COL[amount(s) > 3 ? 'ok' : 'low'])).join('')}</ul>
         ${dry.length ? `<h3>Popular but empty</h3><ul class="list">${dry.map(s => go('s=' + s.id, s.name, H[s.hood].name, 0, COL.empty)).join('')}</ul>` : ''}
-        <p class="note">${liveFail ? 'Live feed interrupted. Showing' : 'Counts from'} ${new Date(liveAt * 1000).toLocaleTimeString('en-US', {hour: 'numeric', minute: '2-digit', timeZone: 'America/Los_Angeles'})}.</p>`;
+        <p class="note">${liveFail ? 'Live feed interrupted. Showing' : 'Counts from'} ${new Date(liveAt * 1000).toLocaleTimeString('en-US', {hour: 'numeric', minute: '2-digit', timeZone: 'America/Los_Angeles'})}.</p><p><a href="#story">Watch the city’s day in one minute</a></p>`;
     }
   } else {
     const w = st.day ? [st.day === 1 ? 5 : 6] : [0, 1, 2, 3, 4], rate = at(city.hourdow[w[0]].map((_, i) => w.reduce((n, d) => n + city.hourdow[d][i], 0) / w.length), st.min);
@@ -263,7 +267,7 @@ function panel() {
       <h3>Emptying out</h3><ul class="list">${net.filter(x => x[1] < -least).slice(-5).reverse().map(row).join('')}</ul>
       <p class="note">Bikes gained or lost per hour${st.date ? '' : ', on average, September to November 2026'}.</p>` : real ? '<p class="note">These are recorded counts. Rides for this month aren’t published yet, so no riders are shown.</p>' : '');
   }
-  $('now').innerHTML = h;
+  $('now').innerHTML = h; drawMine();
 }
 const since = t => new Date(t * 1000).toLocaleTimeString('en-US', {hour: 'numeric', minute: '2-digit', timeZone: 'America/Los_Angeles'});
 let listed = [];
@@ -344,7 +348,8 @@ function stationCard(s) {
     ${s.days[st.day] ? `<h3>A typical ${DAYS[st.day]}</h3><div class="keys"><span><i style="background:var(--out)"></i>Leaving</span><span><i style="background:var(--in)"></i>Arriving</span></div>${dayCurve(s.f[st.day], st.min)}
     <p class="note">Around ${clock(st.min)}: ${o.toFixed(1)} leave and ${i.toFixed(1)} arrive per hour.${df ? ` That day it was ${num(at(df[s.i][0], st.min))} and ${num(at(df[s.i][1], st.min))}.` : ''}</p>` : ''}
     ${s.to.length ? `<h3>Where people ride from here</h3><ul class="list">${s.to.slice(0, 5).map(([j, c, m]) => go('s=' + S[j].id, S[j].name, `usually ${m} min`, num(c), COL.ok)).join('')}</ul>` : ''}
-    <div class="acts"><a class="primary" target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&travelmode=walking&destination=${s.lat},${s.lon}">Directions</a><button data-share>Copy link</button></div>`;
+    <div class="acts"><button class="primary" data-mine>${mine?.id === s.id ? 'Remove as my station' : 'Make this my station'}</button></div>
+    <div class="acts"><a target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&travelmode=walking&destination=${s.lat},${s.lon}">Directions</a><button data-share>Copy link</button></div>`;
 }
 function hoodCard(h) {
   const mine = S.filter(s => s.hood === h.i), v = mine.map(s => live?.get(s.uuid)).filter(x => x?.on);
@@ -369,6 +374,7 @@ $('card').addEventListener('click', async e => {
   const t = e.target.closest('button'); if (!t) return;
   if (t.matches('.x')) home();
   else if (t.dataset.go) location.hash = t.dataset.go;
+  else if ('mine' in t.dataset) { const s = S[st.sel]; if (mine?.id === s.id) setMine(null); else { setMine(s); home(); } }
   else if ('from' in t.dataset) { const h = H[st.hood]; setEnd('tf', h.name, h.c); location.hash = 'trip'; $('rail').classList.add('open'); $('tt').focus(); }
   else if ('share' in t.dataset) { try { await navigator.clipboard.writeText(location.href); toast('Link copied'); } catch { toast('Copy the address from your browser bar'); } }
 });
@@ -391,6 +397,7 @@ function fit(pts, z = 15.5) {
 function hoodState() { if (ready) H.forEach(h => map.setFeatureState({source: 'hoods', id: h.i}, {on: st.hood === h.i})); }
 function route() {
   const h = decodeURIComponent(location.hash.slice(1)), sheet = $('sheet'), was = !sheet.hidden;
+  const telling = /^story(=|$)/.test(h); if (st.telling && !telling) { story.end(); if (bikeMode()) { setLive(); if (!h && ready) whole(); } }
   const page = {city: cityPage, about: aboutPage}[h];
   sheet.hidden = !page;
   $('app').inert = !sheet.hidden;
@@ -398,6 +405,7 @@ function route() {
   if (!sheet.hidden) { stop(); page(sheet, city, S); sheet.scrollTop = 0; sheet.querySelector('a').focus({preventScroll: true}); return; }
   if (was) sheet.replaceChildren();
   const [k, v = ''] = h.split('=');
+  if (telling) { if (!ready) return; st.sel = st.hood = st.scoot = null; hoodState(); card(); setLines([]); setArcs([]); $('rail').classList.remove('open'); return story.start(v); }
   const m = {scooters: 'scoot', trip: 'trip', events: 'bike', '': 'bike'}[h] || (k === 'r' || k === 'e' || ((k === 's' || k === 'n') && st.mode === 'trip') || (k === 's' && scootMode()) ? 'bike' : null);
   if (m) setMode(m);
   if (h && h !== 'scooters') st.scoot = null;
@@ -423,7 +431,7 @@ function route() {
   paint();
 }
 addEventListener('hashchange', route);
-addEventListener('keydown', e => { if (e.key === 'Escape' && e.target !== $('q')) home(); });
+addEventListener('keydown', e => { if (e.key === 'Escape' && !e.defaultPrevented && e.target !== $('q')) st.telling ? leaveStory() : home(); });
 
 // ---------- time ribbon: the slider is the day's ride volume ----------
 const DOW = d => d === 0 ? [0, 1, 2, 3, 4] : [d === 1 ? 5 : 6];
@@ -510,6 +518,7 @@ function tick(now) {
     if (now - lastPaint > 220) paint();
     if (now - slow > 900) { slow = now; panel(); card(); }
   }
+  if (st.telling) story.tick(now - last);
   last = now; riders(); requestAnimationFrame(tick);
 }
 const ICON = {play: 'M8 5v14l11-7z', pause: 'M7 5h4v14H7zM13 5h4v14h-4z'};
@@ -591,6 +600,44 @@ suggest($('q'), $('hits'), x => !scootMode() || x.go[0] === 'n', async x => {
   catch { toast('Address search isn’t answering. Try a station or neighborhood.'); }
 });
 
+// ---------- my station ----------
+let mine = recallMine(), flagMark; if (!byId.has(mine?.id)) mine = null;   // {id, walk}
+const flyMine = () => { const s = S[byId.get(mine.id)]; map.easeTo({center: s.pos, zoom: 14.6, pitch: 60, duration: calm ? 0 : 1400}); };
+function flag() {   // names your station on the bike map
+  flagMark?.remove(); flagMark = null; if (!mine || !ready || !bikeMode()) return;
+  const el = document.createElement('div'); el.className = 'flag'; el.textContent = 'My station';
+  flagMark = new maplibregl.Marker({element: el, anchor: 'top', offset: [0, 8]}).setLngLat(S[byId.get(mine.id)].pos).addTo(map);
+}
+function setMine(s, walk = 5) {
+  mine = s ? {id: s.id, walk: Math.min(30, walk)} : null; saveMine(mine); flag(); drawMine(); card();
+  if (s) { $('rail').scrollTop = 0; $('rail').classList.add('open'); setTimeout(flyMine, wide() ? 0 : 350); }
+}
+function drawMine() {
+  const show = bikeMode() && st.live; $('mine').hidden = !show; if (!show) return;
+  $('minepick').hidden = !!mine; $('mineout').hidden = !mine;
+  if (!mine || document.activeElement?.id === 'walk') return;
+  const s = S[byId.get(mine.id)], v = live?.get(s.uuid), a = answer(s, v, st, mine.walk), day = new Date(sfDay() + 'T12:00').getDay();
+  const other = a.other && live && S.filter(x => x !== s && live.get(x.uuid)?.on && live.get(x.uuid).b > 2).sort((p, q) => metres(s.pos, p.pos) - metres(s.pos, q.pos))[0], next = morning(s, v, st, day, mine.walk);
+  $('mineout').innerHTML = `<h2>${a.title}</h2><p>${v?.on && v.b ? `${plural(v.b, 'bike')} now, ${v.e} electric. ` : ''}${a.text}</p>
+    ${other ? `<ul class="list">${go('s=' + other.id, other.name, `${walkMin(metres(s.pos, other.pos))} min walk from yours`, plural(live.get(other.uuid).b, 'bike'), COL.ok)}</ul>` : ''}${next ? `<p>${next}</p>` : ''}
+    <p class="note"><a href="#s=${s.id}">${esc(s.name)}</a>, <select id="walk" aria-label="Minutes to walk to your station">${Array.from({length: 30}, (_, i) => `<option value="${i + 1}"${i + 1 === mine.walk ? ' selected' : ''}>${i + 1} min</option>`).join('')}</select> walk. <button class="link" type="button" data-drop>Change</button></p>`;
+}
+const sfDay = () => new Intl.DateTimeFormat('en-CA', {timeZone: 'America/Los_Angeles'}).format(new Date());
+const closest = p => S.filter(s => !live || live.get(s.uuid)?.on).sort((a, b) => metres(p, a.pos) - metres(p, b.pos))[0];
+const nearMine = p => { const s = closest(p); setMine(s, walkMin(metres(p, s.pos))); };
+function pickStation() { $('rail').classList.add('open'); $('rail').scrollTop = 0; $('mq').focus(); }
+$('mineout').onclick = e => {
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.go) location.hash = b.dataset.go; else if ('drop' in b.dataset) { setMine(null); pickStation(); }
+};
+$('mineout').onchange = e => { mine.walk = +e.target.value; e.target.blur(); saveMine(mine); drawMine(); };
+suggest($('mq'), $('mql'), x => x.go[0] === 's', async x => {
+  $('mq').value = ''; $('mq').blur();
+  if (x.go) return setMine(S[byId.get(x.go.slice(2))]);
+  try { const p = await geocode(x.addr); if (p) nearMine(p); else toast('No San Francisco address matched that'); } catch { toast('Address search isn’t answering. Try a station name.'); }
+});
+$('mineme').onclick = () => locate(nearMine);
+
 // ---------- get me there ----------
 const ends = {tf: null, tt: null};
 const placeOf = x => x.go[0] === 's' ? S[byId.get(x.go.slice(2))].pos : H[+x.go.slice(2)].c;
@@ -650,10 +697,11 @@ function setPin(p) {
   st.scoot = null; home(); setLive();
   map.easeTo({center: p, zoom: 15, pitch: tilt(60), duration: calm ? 0 : 1000}); $('rail').classList.add('open');
 }
-$('nearme').onclick = () => navigator.geolocation ? navigator.geolocation.getCurrentPosition(p => {
+const locate = then => navigator.geolocation ? navigator.geolocation.getCurrentPosition(p => {
   const c = [p.coords.longitude, p.coords.latitude];
-  if (c[0] < SF[0][0] || c[0] > SF[1][0] || c[1] < SF[0][1] || c[1] > SF[1][1]) toast('You’re outside San Francisco, so there’s nothing nearby to show'); else setPin(c);
+  if (c[0] < SF[0][0] || c[0] > SF[1][0] || c[1] < SF[0][1] || c[1] > SF[1][1]) toast('You’re outside San Francisco, so there’s nothing nearby to show'); else then(c);
 }, () => toast('Couldn’t get your location. Search an address instead.')) : toast('This browser can’t share a location');
+$('nearme').onclick = () => locate(setPin);
 $('logo').onclick = whole;
 // ---------- bikes or scooters ----------
 function setMode(m) {
@@ -664,15 +712,18 @@ function setMode(m) {
   $('app').classList.toggle('tripmode', m === 'trip'); $('rail').classList.remove('open'); $('rail').scrollTop = 0;
   $('q').placeholder = scootMode() ? 'Neighborhood or address' : 'Station, neighborhood or address';
   document.querySelectorAll('#mode button').forEach(b => b.setAttribute('aria-pressed', b.dataset.m === m));
-  closeCal(); setLines([]); setArcs([]); drawFilters(); refresh(); poll();
+  flag(); closeCal(); setLines([]); setArcs([]); drawFilters(); refresh(); poll();
   const dive = m === 'scoot' || was === 'scoot'; flat(m === 'scoot');
-  if (ready && dive) whole();
+  if (ready && dive && !(st.telling && m !== 'scoot')) whole();
 }
 $('mode').onclick = e => { const m = e.target.dataset.m; if (!m || m === st.mode) return; setMode(m); home(); };
 $('tfme').onclick = () => navigator.geolocation?.getCurrentPosition(p => { setEnd('tf', 'My location', [p.coords.longitude, p.coords.latitude]); $('tt').focus(); }, () => toast('Couldn’t get your location. Type an address instead.'));
 $('findme').onclick = () => $('nearme').click();
 $('grab').onclick = () => $('rail').classList.toggle('open');
 
+const leaveStory = () => { history.replaceState(null, '', location.pathname + location.search); route(); };
+const story = makeStory({S, city, map, st, wide, calm, setMode, paint, toast, now: sfNow, view: VIEW, scooters: () => scoots?.length, pickStation,
+  home: leaveStory});
 refresh(); requestAnimationFrame(tick);
 poll(); setInterval(() => { if (!document.hidden) poll(); }, 60000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() / 1000 - (scootMode() ? scootAt : liveAt) > 70) poll(); });
