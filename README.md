@@ -6,18 +6,25 @@
 moving riders, a ride planner, station and neighborhood pages, scooter complaints and citations, and the city in numbers.
 Plain JavaScript with no build step.
 
-    python3 -m http.server 8770 --bind 127.0.0.1 -d app    # then open http://localhost:8770
+    node scripts/dev.mjs    # then open http://localhost:8770
+
+It has two modes. **Bikes** is Lyft: live docks, typical days, moving riders, ride planner. **Scooters** is Lime: every parked
+scooter at its reported position (`/api/scooters`, a small function in `api/` because Lime's feed can't be read from a browser),
+plus a gaining/losing timeline built from our own recordings.
+
+**Scooter recordings:** Lime publishes no history. While `dev.mjs` runs it saves the number of scooters per ~250 m cell every
+5 minutes to `data/scooters/` (git-ignored, about 2-3 MB a day). No ids or individual scooters are kept. The Vercel site has no
+recorder yet, so its scooter timeline stays empty until one is set up.
 
 **Deploy to Vercel:** import this repo at https://vercel.com/new and press Deploy. `vercel.json` sets the folder and security headers.
-Only `app/` is served. After that, every push to `main` updates the site.
+Only `app/` and the `api/` function are served. After that, every push to `main` updates the site.
 
-**Links:** `#s=SF-J29` station, `#n=22` neighborhood, `#r=from,to` route, `#city`, `#about`.
+**Links:** `#s=SF-J29` station, `#n=22` neighborhood, `#r=from,to` route, `#scooters`, `#city`, `#about`.
 
 **Refresh the data:** download the last three months of ride files, then
 `python3 -I scripts/build_app_data.py <month.csv>...` rewrites `app/data/`. The three replay days are set in the script,
 and the dates in the page text (`app/js/`) need updating to match.
 
-Lime's live feed is deliberately not used (see its terms below). Lime and Spin come from public city records.
 
 ## Earlier pages
 
@@ -45,8 +52,10 @@ Visualizations of Lyft's Bay Wheels bike share, from its public data.
 - **All operators, SF only (monthly):** SFMTA [Shared Mobility Trips](https://www.sfmta.com/reports/shared-mobility-trips),
   saved as `data/sf-monthly-trips.csv` (month, operator, vehicle, trips; Jul 2017 on). Covers Lyft, Lime, Spin and past
   operators. The latest month is partial. Lyft counts run 2-5% above Lyft's own ride files for Oct-Nov 2026.
-- **Lime live feed: do not store or combine.** [Lime's terms](https://www.li.me/legal/public-gbfs-terms) forbid keeping it over
-  10 minutes, adding it to a dataset, or aggregating it with other companies' data without written agreement.
+- **Lime live feed:** https://data.lime.bike/api/partners/v2/gbfs/san_francisco/gbfs.json. [Lime's terms](https://www.li.me/legal/public-gbfs-terms)
+  restrict display, storage and combining except where local rules allow it. San Francisco's
+  [FY25-26 scooter permit](https://www.sfmta.com/projects/powered-scooter-share-program-permit) (Appendix 3) does: "The public shall be allowed to use,
+  modify, and share the data from the API without restriction beyond attribution." Always credit Lime. This applies to San Francisco only.
 - **Address search:** OpenStreetMap Nominatim, called from the browser in `wake.html`.
 
 ## Scripts

@@ -1,5 +1,6 @@
 import {$, esc, num, plural, clock, metres, walkMin, at, sfNow, DAYS, KINDS, OPC} from './util.js';
 import {dayCurve} from './charts.js';
+import {hoodFinder, liveScooters, loadHistory, same, miles, level, recorded, span, total, frame} from './scooters.js';
 import {cityPage, aboutPage} from './city.js';
 
 const GBFS = 'https://gbfs.lyft.com/gbfs/2.3/bay/en/';
@@ -15,7 +16,11 @@ S.forEach((s, i) => { s.i = i; s.name = s.name.replace(/ - Two Segments$/, ''); 
 const H = city.hoods;
 hoods.features.forEach((f, i) => { H[i].i = i; H[i].c = f.properties.c; });
 
-const st = {live: true, ...sfNow(), kind: null, reports: false, what: 'complaints', op: 'Lime', sel: null, hood: null, plan: null, pin: null, playing: false};
+const hoodOf = hoodFinder(hoods.features);
+let scoots = null, scootAt = 0, scootFail = false, historyAt = 0;
+const st = {mode: 'bike', minMiles: 0, scoot: null, live: true, ...sfNow(), kind: null, reports: false, what: 'complaints', op: 'Lime', sel: null, hood: null, plan: null, pin: null, playing: false};
+const scootMode = () => st.mode === 'scoot';
+const home = () => { const t = scootMode() ? '#scooters' : ''; if (location.hash === t) { st.scoot = null; route(); } else location.hash = t; };
 let live = null, liveAt = 0, liveFail = false, loose = [], ready = false;
 
 // ---------- map ----------
@@ -41,7 +46,7 @@ map.addControl({onAdd() {
 const fc = features => ({type: 'FeatureCollection', features});
 const pt = (c, properties, id) => ({type: 'Feature', id, properties, geometry: {type: 'Point', coordinates: c}});
 
-map.on('load', () => {
+map.once('style.load', () => {   // not 'load': our dots must appear even if the background map's server is down
   const label = style.layers.find(l => l.type === 'symbol')?.id;
   map.addSource('hoods', {type: 'geojson', data: hoods});
   map.addLayer({id: 'hood-fill', type: 'fill', source: 'hoods', paint: {'fill-color': '#1d4a4b', 'fill-opacity': ['case', ['boolean', ['feature-state', 'on'], false], .5, .16]}}, label);
@@ -63,15 +68,25 @@ map.on('load', () => {
   }
   map.on('click', e => {
     const p = e.point, box = [[p.x - 9, p.y - 9], [p.x + 9, p.y + 9]];
-    const near = st.reports ? [] : map.queryRenderedFeatures(box, {layers: ['dots']});
+    if (scootMode() && st.live && !st.reports) {
+      const hit = map.queryRenderedFeatures(box, {layers: ['scoots']}).map(f => shown[f.id]).sort((a, b) => metres(a.pos, e.lngLat.toArray()) - metres(b.pos, e.lngLat.toArray()))[0];
+      if (hit) return pickScooter(hit);
+    }
+    const near = st.reports || scootMode() ? [] : map.queryRenderedFeatures(box, {layers: ['dots']});
     if (near.length) {
       const best = near.map(f => S[f.id]).sort((a, b) => metres(a.pos, e.lngLat.toArray()) - metres(b.pos, e.lngLat.toArray()))[0];
       location.hash = 's=' + best.id;
     } else {
       const h = map.queryRenderedFeatures(p, {layers: ['hood-fill']})[0];
-      location.hash = h ? 'n=' + h.id : '';
+      if (h) { st.scoot = null; location.hash = 'n=' + h.id; } else home();
     }
   });
+  map.addSource('scoots', {type: 'geojson', data: fc([])});
+  map.addLayer({id: 'scoots', type: 'circle', source: 'scoots', layout: {'circle-sort-key': ['case', ['get', 'sel'], 1, 0]}, paint: {'circle-color': ['get', 'c'], 'circle-opacity': .92,
+    'circle-radius': ['interpolate', ['exponential', 1.4], ['zoom'], 11, ['case', ['get', 'sel'], 6, 1.7], 14, ['case', ['get', 'sel'], 9, 4.2], 17, ['case', ['get', 'sel'], 12, 8]],
+    'circle-stroke-color': ['case', ['get', 'sel'], '#ffffff', '#0a1c1f'], 'circle-stroke-width': ['interpolate', ['linear'], ['zoom'], 11, ['case', ['get', 'sel'], 3, 0], 14, ['case', ['get', 'sel'], 3, 1]]}});
+  map.on('mouseenter', 'scoots', () => map.getCanvas().style.cursor = 'pointer');
+  map.on('mouseleave', 'scoots', () => map.getCanvas().style.cursor = '');
   ready = true;
   route(); paint();
 });
@@ -87,16 +102,22 @@ function state(s) {
   const o = flowAt(s, 0), i = flowAt(s, 1), sum = o + i, bal = sum ? (i - o) / sum : 0;
   return {k: sum < .3 ? 'off' : bal > .15 ? 'in' : bal < -.15 ? 'out' : 'even', r: 1.4 + Math.sqrt(sum) * .95};
 }
-let lastPaint = 0;
+let lastPaint = 0, shown = [];
 function paint() {
   if (!ready) return;
   lastPaint = performance.now();
   const ends = new Set(st.plan ? [st.plan.a.i, st.plan.b.i] : []);
-  map.getSource('stations').setData(fc(st.reports ? [] : S.map(s => {
+  if (scootMode()) {
+    shown = st.live && !st.reports && scoots ? scoots.filter(s => miles(s) >= st.minMiles) : [];
+    if (st.scoot && !shown.includes(st.scoot)) shown.push(st.scoot);
+    map.getSource('scoots').setData(fc(shown.map((s, i) => pt(s.pos, {c: COL[level(s)], sel: s === st.scoot}, i))));
+    const f = st.live || st.reports ? null : frame(st.day, st.min);
+    map.getSource('stations').setData(fc(f ? f.list.map((c, i) => pt(c.pos, {c: COL[c.d == null || Math.abs(c.d) < .75 ? 'even' : c.d > 0 ? 'in' : 'out'], r: 1 + Math.sqrt(c.n) * 1.25, o: 1, ring: false, sel: false, name: ''}, i)) : []));
+  } else map.getSource('scoots').setData(fc([])), map.getSource('stations').setData(fc(st.reports ? [] : S.map(s => {
     const v = state(s), on = !st.kind || s.kind === st.kind, sel = st.sel === s.i || ends.has(s.i);
     return pt(s.pos, {c: COL[v.k], r: v.r + (sel ? 1.5 : 0), o: on || sel ? 1 : .1, ring: v.k === 'empty', sel, name: s.name}, s.i);
   })));
-  map.getSource('loose').setData(fc(st.live && !st.reports && !st.kind ? loose.map(p => pt(p, {})) : []));
+  map.getSource('loose').setData(fc(st.live && !st.reports && !st.kind && !scootMode() ? loose.map(p => pt(p, {})) : []));
   if (st.reports) {
     const rows = city[st.what].hoods, max = Math.max(...rows.map(r => r[st.op]));
     map.setPaintProperty('hood-fill', 'fill-color', ['interpolate', ['linear'], ['at', ['id'], ['literal', rows.map(r => Math.sqrt(r[st.op] / (max || 1)))]], 0, '#12302f', 1, OPC[st.op]]);
@@ -115,14 +136,26 @@ const line = (a, b, c, w) => { const f = arc(a, b); return {type: 'Feature', pro
 const setLines = l => ready && map.getSource('lines').setData(fc(l));
 
 // ---------- live feed ----------
+async function pollScooters() {
+  try {
+    const d = await liveScooters(hoodOf);
+    scoots = d.list; scootAt = d.at; scootFail = false;
+    if (st.scoot) { const s = same(scoots, st.scoot); if (s) st.scoot = s; else st.scoot.gone = true; }
+  } catch { scootFail = true; }
+  if (Date.now() - historyAt > 290000) { historyAt = Date.now(); await loadHistory(hoodOf).catch(() => {}); }
+  if (!scootMode()) return;
+  if (st.live) Object.assign(st, sfNow());
+  if (st.live || !st.playing) refresh();
+}
 async function poll() {
+  if (scootMode()) return pollScooters();
   try {
     const [a, b] = await Promise.all([json(GBFS + 'station_status.json', {cache: 'no-store'}), json(GBFS + 'free_bike_status.json', {cache: 'no-store'})]);
     live = new Map(a.data.stations.map(x => [x.station_id, {b: x.num_bikes_available, e: x.num_ebikes_available || 0, d: x.num_docks_available, on: x.is_installed && x.is_renting}]));
     loose = b.data.bikes.filter(x => !x.is_disabled && !x.is_reserved && x.lon > SF[0][0] && x.lon < SF[1][0] && x.lat > SF[0][1] && x.lat < SF[1][1]).map(x => [x.lon, x.lat]);
     liveAt = a.last_updated; liveFail = false;
   } catch { liveFail = true; }
-  if (st.live) { Object.assign(st, sfNow()); refresh(); }
+  if (st.live && !scootMode()) { Object.assign(st, sfNow()); refresh(); }
 }
 
 // ---------- left panel ----------
@@ -134,7 +167,8 @@ function panel() {
     const total = src.hoods.reduce((n, r) => n + r[st.op], 0);
     h = `<p class="lead">${num(total)} ${st.op === 'Lyft' ? 'Lyft bike' : st.op + ' scooter'} ${st.what} in the 12 months to ${new Date(src.until + '-15T12:00').toLocaleDateString('en-US', {month: 'long', year: 'numeric'})}.</p>
       <h3>Most ${st.what}</h3><ul class="list">${rows.map(([x, v]) => go('n=' + x.i, x.name, `${num(v / total * 100)}% of the city’s total`, num(v), OPC[st.op])).join('')}</ul>`;
-  } else if (st.live) {
+  } else if (scootMode()) h = scootPanel();
+  else if (st.live) {
     if (!live) h = `<p class="lead">${liveFail ? 'The live feed isn’t answering. Trying again every minute. Typical days still work below.' : 'Counting bikes…'}</p>`;
     else {
       const on = S.filter(s => live.get(s.uuid)?.on), b = on.reduce((n, s) => n + live.get(s.uuid).b, 0), empty = on.filter(s => !live.get(s.uuid).b);
@@ -158,7 +192,54 @@ function panel() {
   }
   $('now').innerHTML = h;
 }
-$('now').addEventListener('click', e => { const b = e.target.closest('[data-go]'); if (b) location.hash = b.dataset.go; });
+const since = t => new Date(t * 1000).toLocaleTimeString('en-US', {hour: 'numeric', minute: '2-digit', timeZone: 'America/Los_Angeles'});
+let listed = [];
+function scootPanel() {
+  if (st.live) {
+    if (!scoots) return `<p class="lead">${scootFail ? 'The scooter feed isn’t answering. Trying again every minute.' : 'Finding scooters…'}</p>`;
+    const ok = scoots.filter(s => miles(s) >= st.minMiles), note = `<p class="note">${scootFail ? 'Live feed interrupted. Showing' : 'Positions from'} ${since(scootAt)}. Scooters being ridden aren’t shown. Location data from Lime.</p>`;
+    const lead = `<p class="lead">${num(ok.length)} Lime scooters are parked in San Francisco right now${st.minMiles ? ` with ${st.minMiles} miles or more left` : ''}.</p>`;
+    if (st.pin) {
+      listed = ok.map(s => [metres(st.pin, s.pos), s]).sort((a, b) => a[0] - b[0]).slice(0, 8);
+      return lead + `<h3>Closest to you</h3><ul class="list">${listed.map(([m, s], i) => `<li><button data-scoot="${i}"><b>${walkMin(m)} min walk</b><small>${num(m * 3.281)} feet away</small><em style="color:${COL[level(s)]}">${miles(s).toFixed(miles(s) < 10 ? 1 : 0)} mi</em></button></li>`).join('')}</ul>` + note;
+    }
+    const n = H.map(h => [h, 0]); ok.forEach(s => { if (s.hood != null) n[s.hood][1]++; });
+    return lead + `<h3>Where they are</h3><ul class="list">${n.sort((a, b) => b[1] - a[1]).slice(0, 10).map(([h, v]) => go('n=' + h.i, h.name, `${num(v / (ok.length || 1) * 100)}% of the city’s scooters`, num(v), OPC.Lime)).join('')}</ul>` + note;
+  }
+  const f = frame(st.day, st.min), sp = span(st.day);
+  if (!f) return `<p class="lead">${sp ? `No scooter counts for ${clock(st.min)} on a ${DAYS[st.day]} yet.` : `No ${DAYS[st.day]} has been recorded yet.`}</p><p class="note">${sp ? `Recorded so far: ${clock(sp[0])} to ${clock(sp[1])}. ` : ''}Lime publishes only where scooters are now, so this day fills in as Fogline records it.</p>`;
+  const net = H.map(h => [h, 0]); f.list.forEach(c => { if (c.hood != null && c.d) net[c.hood][1] += c.d; });
+  net.sort((a, b) => b[1] - a[1]);
+  const row = ([h, v]) => go('n=' + h.i, h.name, 'change in the past hour', (v > 0 ? '+' : '−') + num(Math.abs(v)), COL[v > 0 ? 'in' : 'out']);
+  const up = net.filter(x => x[1] >= 1).slice(0, 5), down = net.filter(x => x[1] <= -1).slice(-5).reverse();
+  return `<p class="lead">About ${num(f.total)} scooters were parked around ${clock(st.min)} on ${f.days === 1 ? `the one ${DAYS[st.day]}` : `the ${f.days} ${DAYS[st.day]}s`} recorded so far.</p>
+    ${up.length ? `<h3>Filling up</h3><ul class="list">${up.map(row).join('')}</ul>` : ''}${down.length ? `<h3>Emptying out</h3><ul class="list">${down.map(row).join('')}</ul>` : ''}
+    <p class="note">${f.change ? 'Changes come from rides and from Lime’s crews moving scooters.' : 'Filling and emptying colors appear once a full hour has been recorded.'}</p>`;
+}
+function pickScooter(s) {
+  st.scoot = s; st.hood = null; if (location.hash !== '#scooters') history.replaceState(null, '', '#scooters');
+  hoodState(); card(); $('card').scrollTop = 0; paint();
+  folded(() => map.easeTo({center: s.pos, zoom: Math.max(map.getZoom(), 16), offset: wide() ? [-160, 0] : [0, -(innerHeight - 292) * .2], duration: calm ? 0 : 800}));
+}
+function scootCard(s) {
+  const near = scoots.filter(x => x !== s && metres(x.pos, s.pos) < 150).length;
+  return `<h2>Lime scooter</h2><p class="sub">${s.hood != null ? esc(H[s.hood].name) : 'San Francisco'}${st.pin ? `, ${walkMin(metres(st.pin, s.pos))} min walk from your pin` : ''}</p>
+    ${s.gone ? '<p class="verdict">Gone from this spot. Someone may have just taken it.</p>' : ''}
+    <div class="counts"><div><b>${miles(s).toFixed(1)}</b>miles left</div><div><b>${near}</b>more within 500 feet</div></div>
+    <p class="note">Reported at ${s.pos[1].toFixed(5)}, ${s.pos[0].toFixed(5)}. Tall buildings can throw off a scooter’s GPS, so look around if you don’t see it. Unlock it in the Lime app.</p>
+    <div class="acts"><a class="primary" target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&travelmode=walking&destination=${s.pos[1]},${s.pos[0]}">Directions</a></div>`;
+}
+function scootHoodCard(h) {
+  const mine = scoots?.filter(s => s.hood === h.i), low = mine?.filter(s => level(s) === 'empty').length;
+  const rep = w => ['Lime', 'Spin'].map(o => `${o} ${num(city[w].hoods[h.i][o])}`).join(', ');
+  return `<h2>${esc(h.name)}</h2><p class="sub">Lime scooters</p>
+    ${mine ? `<div class="counts"><div><b>${num(mine.length)}</b>parked now</div><div><b>${num(mine.filter(s => miles(s) >= 10).length)}</b>with 10+ miles</div><div><b>${low}</b>nearly flat</div></div>` : ''}
+    <h3>Reports in the last 12 months of records</h3><p class="note" style="margin:0">Complaints: ${rep('complaints')}<br>Citations: ${rep('citations')}</p>`;
+}
+$('now').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.scoot) pickScooter(listed[b.dataset.scoot][1]); else if (b.dataset.go) location.hash = b.dataset.go;
+});
 
 // ---------- cards ----------
 function lastBike(s, v) {
@@ -193,15 +274,16 @@ function hoodCard(h) {
 }
 function card() {
   const s = st.sel != null ? S[st.sel] : null, h = st.hood != null ? H[st.hood] : null, c = $('card');
-  c.hidden = !s && !h;
+  const sc = scootMode() ? st.scoot : null;
+  c.hidden = !s && !h && !sc;
   if (c.hidden) return;
   const y = c.scrollTop;
-  c.innerHTML = '<button class="x" aria-label="Close">×</button>' + (s ? stationCard(s) : hoodCard(h));
+  c.innerHTML = '<button class="x" aria-label="Close">×</button>' + (sc ? scootCard(sc) : s ? stationCard(s) : scootMode() ? scootHoodCard(h) : hoodCard(h));
   c.scrollTop = y;
 }
 $('card').addEventListener('click', async e => {
   const t = e.target.closest('button'); if (!t) return;
-  if (t.matches('.x')) location.hash = '';
+  if (t.matches('.x')) home();
   else if (t.dataset.go) location.hash = t.dataset.go;
   else if ('from' in t.dataset) { $('pf').value = st.hood; location.hash = ''; $('rail').classList.add('open'); $('pt').focus(); }
   else if ('share' in t.dataset) { try { await navigator.clipboard.writeText(location.href); toast('Link copied'); } catch { toast('Copy the address from your browser bar'); } }
@@ -264,6 +346,12 @@ $('go').onclick = () => {
   const p = plan($('pf').value, $('pt').value, day, $('pm').value);
   card(); hoodState(); showPlan(p); $('rail').classList.add('open');
 };
+// On phones the panel folds away first, which changes the map's height; move the map once that has finished.
+function folded(move) {
+  const r = $('rail'), open = !wide() && r.classList.contains('open');
+  if (!wide()) r.classList.remove('open');
+  if (open) setTimeout(move, 350); else move();
+}
 function fit(pts, z = 15.5) {
   const b = pts.reduce((b, p) => b.extend(p), new maplibregl.LngLatBounds(pts[0], pts[0]));
   const move = () => map.fitBounds(b, {padding: wide() ? {top: 90, bottom: 90, left: 60, right: $('card').hidden ? 70 : 380} : {top: 80, bottom: 40, left: 40, right: 60}, maxZoom: z, duration: calm ? 0 : 1100});
@@ -276,13 +364,14 @@ function route() {
   const h = decodeURIComponent(location.hash.slice(1)), sheet = $('sheet'), was = !sheet.hidden;
   sheet.hidden = h !== 'city' && h !== 'about';
   $('app').inert = !sheet.hidden;
-  document.title = h === 'city' ? 'The city in numbers | Fogline' : h === 'about' ? 'About | Fogline' : 'Fogline';
+  document.title = h === 'scooters' ? 'Scooters | Fogline' : h === 'city' ? 'The city in numbers | Fogline' : h === 'about' ? 'About | Fogline' : 'Fogline';
   if (!sheet.hidden) { stop(); (h === 'city' ? cityPage : aboutPage)(sheet, city, S); sheet.scrollTop = 0; sheet.querySelector('a').focus({preventScroll: true}); return; }
   if (was) sheet.replaceChildren();
   const [k, v = ''] = h.split('=');
+  if (h === 'scooters') setMode('scoot'); else if (k === 's' || k === 'r') setMode('bike');
+  if (h && h !== 'scooters') st.scoot = null;
   st.sel = k === 's' ? byId.get(v) ?? null : null;
   st.hood = k === 'n' && H[+v] ? +v : null;
-  if (h && !wide()) $('rail').classList.remove('open');
   if (h) { st.plan = null; $('planout').replaceChildren(); }
   hoodState(); card(); $('card').scrollTop = 0;
   if (!ready) return;
@@ -291,11 +380,12 @@ function route() {
     document.title = `${s.name} | Fogline`;
     setLines(s.to.slice(0, 5).map(([j, c]) => line(s.pos, S[j].pos, COL.ok, 1 + c / max * 3.5)));
     if (st.reports) toggleReports(false);
-    map.easeTo({center: s.pos, zoom: Math.max(map.getZoom(), 14.4), offset: wide() ? [-160, 0] : [0, -(innerHeight - 244) * .22], duration: calm ? 0 : 900});
+    folded(() => map.easeTo({center: s.pos, zoom: Math.max(map.getZoom(), 14.4), offset: wide() ? [-160, 0] : [0, -(innerHeight - 292) * .2], duration: calm ? 0 : 900}));
   } else if (st.hood != null) {
     const x = H[st.hood], to = city.hoodroutes.filter(r => r[0] === x.i && r[1] !== x.i).slice(0, 5);
     document.title = `${x.name} | Fogline`;
-    setLines(st.reports ? [] : to.map(r => line(x.c, H[r[1]].c, COL.ok, 1 + r[2] / to[0][2] * 4)));
+    folded(() => scootMode() && map.easeTo({center: x.c, zoom: 13.6, offset: wide() ? [-160, 0] : [0, -(innerHeight - 292) * .2], duration: calm ? 0 : 900}));
+    setLines(st.reports || scootMode() ? [] : to.map(r => line(x.c, H[r[1]].c, COL.ok, 1 + r[2] / to[0][2] * 4)));
   } else if (k === 'r') {
     const [a, b] = v.split(',').map(x => S[byId.get(x)]);
     if (a && b) { setLines([line(a.pos, b.pos, '#edf3f0', 4)]); fit([a.pos, b.pos]); toast(`${a.name} to ${b.name}`); }
@@ -303,7 +393,7 @@ function route() {
   paint();
 }
 addEventListener('hashchange', route);
-addEventListener('keydown', e => { if (e.key === 'Escape' && e.target !== $('q')) location.hash = ''; });
+addEventListener('keydown', e => { if (e.key === 'Escape' && e.target !== $('q')) home(); });
 
 // ---------- time ribbon: the slider is the day's ride volume ----------
 const DOW = d => d === 0 ? [0, 1, 2, 3, 4] : [d === 1 ? 5 : 6];
@@ -314,7 +404,8 @@ function skyline() {
   const w = DOW(st.day), prof = Array.from({length: 24}, (_, h) => w.reduce((n, d) => n + city.hourdow[d][h], 0) / w.length), max = Math.max(...city.hourdow.flat());
   const base = Hh - 16, n = Math.floor(W / 5), x0 = st.min / 1440 * W;
   for (let i = 0; i < n; i++) {
-    const v = at(prof, (i + .5) / n * 1440), h = Math.max(1.5, v / max * (base - 3));
+    const t = (i + .5) / n * 1440, sc = scootMode() ? total(st.day, t) : 0;
+    const h = scootMode() ? (sc ? Math.min(1, sc / 3500) * (base - 3) : 1) : Math.max(1.5, at(prof, t) / max * (base - 3));
     g.fillStyle = i * W / n < x0 ? '#ff8a4c' : '#2f5559';
     g.fillRect(i * W / n, base - h, W / n - 1.5, h);
   }
@@ -324,15 +415,16 @@ function skyline() {
 }
 function ribbon() {
   $('time').textContent = clock(st.live ? st.min : Math.floor(st.min / 5) * 5);
-  $('day').textContent = st.live ? (liveFail ? 'Feed offline' : 'Live') : ['Weekday', 'Saturday', 'Sunday'][st.day];
+  document.querySelectorAll('#days button').forEach(b => { b.disabled = scootMode() && b.dataset.d !== 'live' && !recorded(+b.dataset.d); b.title = b.disabled ? 'Not recorded yet' : ''; });
+  $('day').textContent = st.live ? ((scootMode() ? scootFail : liveFail) ? 'Feed offline' : 'Live') : ['Weekday', 'Saturday', 'Sunday'][st.day];
   $('slider').value = st.min; $('slider').setAttribute('aria-valuetext', `${clock(st.min)}, ${st.live ? 'live' : DAYS[st.day]}`);
   document.querySelectorAll('#days button').forEach(b => b.setAttribute('aria-pressed', b.dataset.d === (st.live ? 'live' : String(st.day))));
   skyline();
 }
-function setTime(min, day = st.day) { st.live = false; st.min = min; st.day = day; if (st.reports) toggleReports(false); loadDay(); refresh(); }
+function setTime(min, day = st.day) { st.live = false; st.min = min; st.day = day; if (st.reports) toggleReports(false); if (scootMode()) st.scoot = null; else loadDay(); refresh(); }
 function setLive() { stop(); if (st.reports) toggleReports(false); st.live = true; Object.assign(st, sfNow()); refresh(); }
 function refresh() { ribbon(); panel(); legend(); card(); paint(); }
-$('slider').oninput = e => { const p = st.playing; setTime(+e.target.value); st.playing = p; };
+$('slider').oninput = e => { st.scoot = null; const p = st.playing; setTime(+e.target.value); st.playing = p; };
 $('days').onclick = e => { const d = e.target.dataset.d; if (d === 'live') setLive(); else if (d) setTime(st.min, +d); };
 new ResizeObserver(() => { skyline(); size(); }).observe($('stage'));
 
@@ -347,7 +439,7 @@ function loadDay() {
 function riders() {
   g.clearRect(0, 0, cv.clientWidth, cv.clientHeight);
   const rows = dayData[['wd', 'sat', 'sun'][st.day]];
-  if (st.live || st.reports || !Array.isArray(rows)) return;
+  if (st.live || st.reports || scootMode() || !Array.isArray(rows)) return;
   let lo = 0, hi = rows.length;
   while (lo < hi) { const m = (lo + hi) >> 1; if (rows[m].t < st.min - 120) lo = m + 1; else hi = m; }
   const big = Math.max(1.3, Math.min(3.5, (map.getZoom() - 10) * .8));
@@ -369,6 +461,8 @@ let last = 0, slow = 0;
 function tick(now) {
   if (st.playing) {
     st.min = (st.min + Math.min(100, now - last) / 1000 * 20) % 1440;   // a day in 72 seconds
+    const sp = scootMode() && span(st.day);
+    if (sp && (st.min > sp[1] || st.min < sp[0])) st.min = sp[0];
     ribbon();
     if (now - lastPaint > 220) paint();
     if (now - slow > 900) { slow = now; panel(); card(); }
@@ -379,29 +473,37 @@ const ICON = {play: 'M8 5v14l11-7z', pause: 'M7 5h4v14H7zM13 5h4v14h-4z'};
 function stop() { st.playing = false; $('play').querySelector('path').setAttribute('d', ICON.play); $('play').setAttribute('aria-label', 'Play the day'); }
 $('play').onclick = () => {
   if (st.playing) return stop();
-  if (st.live) setTime(5 * 60, st.day); else loadDay();
+  if (scootMode()) {
+    const sp = span(st.day);
+    if (!sp || sp[1] - sp[0] < 30) return toast(sp ? 'Only a few minutes are recorded so far. Try again in an hour or so.' : `No ${DAYS[st.day]} has been recorded yet`);
+    if (st.live || st.min >= sp[1] || st.min < sp[0]) setTime(sp[0], st.day);
+  } else if (st.live) setTime(5 * 60, st.day); else loadDay();
   st.playing = true; $('play').querySelector('path').setAttribute('d', ICON.pause); $('play').setAttribute('aria-label', 'Pause');
 };
 
 // ---------- filters, legend ----------
-$('filters').innerHTML = Object.entries(KINDS).map(([k, v]) => `<button data-k="${k}" aria-pressed="false" title="${v[1]}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${v[2]}"/></svg>${v[0]}</button>`).join('')
-  + '<span class="sep"></span><button id="rep" aria-pressed="false" title="Complaints and citations for Lime, Spin and Lyft"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h3l3 12M11 18a2.5 2.5 0 1 0 0-.1M17 12v3M11 16h6M4 18a2 2 0 1 0 4 0 2 2 0 0 0-4 0"/></svg>Scooter reports</button>';
+const drawFilters = () => $('filters').innerHTML = !scootMode() ? Object.entries(KINDS).map(([k, v]) => `<button data-k="${k}" aria-pressed="false" title="${v[1]}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${v[2]}"/></svg>${v[0]}</button>`).join('')
+  : [5, 10, 15].map(m => `<button data-mi="${m}" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8h15v8H3zM21 11v2M6 11v2M9 11v2M12 11v2"/></svg>${m}+ miles left</button>`).join('') + '<span class="sep"></span><button id="rep" aria-pressed="false" title="Complaints and citations for Lime, Spin and Lyft"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h3l3 12M11 18a2.5 2.5 0 1 0 0-.1M17 12v3M11 16h6M4 18a2 2 0 1 0 4 0 2 2 0 0 0-4 0"/></svg>Reports by neighborhood</button>';
+drawFilters();
 $('filters').onclick = e => {
   const b = e.target.closest('button'); if (!b) return;
-  if (b.id === 'rep') { toggleReports(!st.reports); if (st.reports) { stop(); if (st.sel != null) location.hash = ''; } }
+  if (b.id === 'rep') { toggleReports(!st.reports); if (st.reports) { stop(); if (st.sel != null || st.scoot) home(); } }
+  else if (b.dataset.mi) { if (st.reports) toggleReports(false); st.minMiles = st.minMiles === +b.dataset.mi ? 0 : +b.dataset.mi; if (!st.live) setLive(); }
   else { if (st.reports) toggleReports(false); st.kind = st.kind === b.dataset.k ? null : b.dataset.k; }
   marks(); refresh();
 };
-function marks() { document.querySelectorAll('#filters button').forEach(b => b.setAttribute('aria-pressed', b.id === 'rep' ? st.reports : b.dataset.k === st.kind)); }
+function marks() { document.querySelectorAll('#filters button').forEach(b => b.setAttribute('aria-pressed', b.id === 'rep' ? st.reports : b.dataset.mi ? st.minMiles === +b.dataset.mi : b.dataset.k === st.kind)); }
 function toggleReports(on) { st.reports = on; if (on) { st.kind = null; setLines([]); whole(); } marks(); }
 let legendKey = '';
 function legend() {
-  const key = st.reports ? `r${st.op}${st.what}` : st.live ? 'l' : 't';
+  const key = st.reports ? `r${st.op}${st.what}` : st.mode + (st.live ? 'l' : 't');
   if (key === legendKey) return;
   legendKey = key;
   const i = (c, t, x = '') => `<span><i class="${x}" style="background:${c}"></i>${t}</span>`;
   const sel = (id, o, v) => `<select id="${id}" aria-label="${id === 'lo' ? 'Company' : 'Report type'}">${o.map(x => `<option${x === v ? ' selected' : ''}>${x}</option>`).join('')}</select>`;
   $('legend').innerHTML = st.reports ? `<span>${sel('lo', ['Lime', 'Spin', 'Lyft'], st.op)} ${sel('lw', ['complaints', 'citations'], st.what)}</span>${i('#12302f', 'Few')}${i(OPC[st.op], 'Many')}`
+    : scootMode() && st.live ? i(COL.empty, 'Under 3 miles left') + i(COL.low, '3 to 10') + i(COL.ok, '10 or more')
+    : scootMode() ? i(COL.in, 'Gaining scooters') + i(COL.even, 'Steady') + i(COL.out, 'Losing scooters')
     : st.live ? i('', 'Empty', 'ring') + i(COL.low, '1 to 3 bikes') + i(COL.ok, '4 or more') + i(COL.full, 'No open docks')
     : i(COL.in, 'Gaining bikes') + i(COL.even, 'Even') + i(COL.out, 'Losing bikes');
 }
@@ -414,7 +516,7 @@ hay.forEach(x => x.n = norm(x.t));
 let hits = [], cur = -1;
 function search() {
   const q = norm($('q').value), words = q.split(' ').filter(Boolean);
-  hits = words.length ? hay.filter(x => words.every(w => x.n.includes(w))).sort((a, b) => (b.n.startsWith(q) - a.n.startsWith(q)) || (b.w || 999) - (a.w || 999)).slice(0, 7) : [];
+  hits = words.length ? hay.filter(x => (!scootMode() || x.go[0] === 'n') && words.every(w => x.n.includes(w))).sort((a, b) => (b.n.startsWith(q) - a.n.startsWith(q)) || (b.w || 999) - (a.w || 999)).slice(0, 7) : [];
   if ($('q').value.trim().length > 4) hits.push({t: `Look up “${$('q').value.trim()}” as an address`, s: 'Sends this text to OpenStreetMap', addr: $('q').value.trim()});
   cur = hits.length ? 0 : -1; drawHits();
 }
@@ -445,7 +547,7 @@ function setPin(p) {
   st.pin = p; pinMark?.remove();
   const el = document.createElement('div'); el.className = 'pin';
   pinMark = new maplibregl.Marker({element: el}).setLngLat(p).addTo(map);
-  fillPlan(); location.hash = ''; setLive();
+  st.scoot = null; fillPlan(); home(); setLive();
   map.easeTo({center: p, zoom: 15, duration: calm ? 0 : 1000}); $('rail').classList.add('open');
 }
 $('nearme').onclick = () => navigator.geolocation ? navigator.geolocation.getCurrentPosition(p => {
@@ -453,8 +555,20 @@ $('nearme').onclick = () => navigator.geolocation ? navigator.geolocation.getCur
   if (c[0] < SF[0][0] || c[0] > SF[1][0] || c[1] < SF[0][1] || c[1] > SF[1][1]) toast('You’re outside San Francisco, so there’s nothing nearby to show'); else setPin(c);
 }, () => toast('Couldn’t get your location. Search an address instead.')) : toast('This browser can’t share a location');
 $('logo').onclick = whole;
+// ---------- bikes or scooters ----------
+function setMode(m) {
+  if (st.mode === m) return;
+  stop();
+  Object.assign(st, {mode: m, live: true, sel: null, scoot: null, plan: null, kind: null, minMiles: 0, reports: false}, sfNow());
+  $('planout').replaceChildren(); $('plan').hidden = scootMode(); $('find').hidden = !scootMode();
+  $('q').placeholder = scootMode() ? 'Neighborhood or address' : 'Station, neighborhood or address';
+  document.querySelectorAll('#mode button').forEach(b => b.setAttribute('aria-pressed', b.dataset.m === m));
+  setLines([]); drawFilters(); refresh(); poll();
+}
+$('mode').onclick = e => { const m = e.target.dataset.m; if (!m || m === st.mode) return; setMode(m); home(); };
+$('findme').onclick = () => $('nearme').click();
 $('grab').onclick = () => $('rail').classList.toggle('open');
 
 fillPlan(); refresh(); size(); requestAnimationFrame(tick);
 poll(); setInterval(() => { if (!document.hidden) poll(); }, 60000);
-document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() / 1000 - liveAt > 70) poll(); });
+document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() / 1000 - (scootMode() ? scootAt : liveAt) > 70) poll(); });
