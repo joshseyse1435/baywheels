@@ -8,21 +8,23 @@ Plain JavaScript with no build step.
 
     node scripts/dev.mjs    # then open http://localhost:8770
 
-It has two modes. **Bikes** is Lyft: live docks, typical days, moving riders, ride planner. **Scooters** is Lime: every parked
+It has four modes. **Get there** compares an e-bike, a classic bike and a scooter door to door, with hills and cost (`js/trip.js`).
+**Bikes** is Lyft: live docks, typical days, moving riders, bike and dock forecasts (`js/forecast.js`). **Scooters** is Lime: every parked
 scooter at its reported position (`/api/scooters`, a small function in `api/` because Lime's feed can't be read from a browser),
-plus a gaining/losing timeline built from our own recordings.
+plus a gaining/losing timeline built from our own recordings. **Gaps** shows where neither is within a short walk (`js/gaps.js`).
+**Events** compares six real days with normal ones and replays them on the map.
 
-**Scooter recordings:** Lime publishes no history. While `dev.mjs` runs it saves the number of scooters per ~250 m cell every
-5 minutes to `data/scooters/` (git-ignored, about 2-3 MB a day). No ids or individual scooters are kept. The Vercel site has no
-recorder yet, so its scooter timeline stays empty until one is set up.
+**Recordings:** neither company publishes past positions or dock counts. While `dev.mjs` runs, `scripts/record.mjs` saves scooters per
+~250 m cell to `data/scooters/` and bikes and docks per station to `data/docks/` every 5 minutes (git-ignored, about 5-6 MB a day). No ids or individual scooters are kept. The Vercel site has no
+recorder yet, so its scooter and gap timelines stay empty until one is set up.
 
 **Deploy to Vercel:** import this repo at https://vercel.com/new and press Deploy. `vercel.json` sets the folder and security headers.
 Only `app/` and the `api/` function are served. After that, every push to `main` updates the site.
 
-**Links:** `#s=SF-J29` station, `#n=22` neighborhood, `#r=from,to` route, `#scooters`, `#city`, `#about`.
+**Links:** `#s=SF-J29` station, `#n=22` neighborhood, `#r=from,to` route, `#trip`, `#scooters`, `#gaps`, `#events`, `#e=giants` one event, `#city`, `#about`.
 
 **Refresh the data:** download the last three months of ride files, then
-`python3 -I scripts/build_app_data.py <month.csv>...` rewrites `app/data/`. The three replay days are set in the script,
+`python3 -I scripts/build_app_data.py <month.csv>...` rewrites `app/data/`, and `scripts/build_events.py` with the same files rebuilds the events. The three replay days are set in the script,
 and the dates in the page text (`app/js/`) need updating to match.
 
 
@@ -48,6 +50,9 @@ Visualizations of Lyft's Bay Wheels bike share, from its public data.
   No history; bike IDs rotate after each ride, so single bikes can't be followed.
 - **Trips:** https://s3.amazonaws.com/baywheels-data/ — one file per month, published about a week after it ends.
   Start/end time, station, coordinates, bike type, member or casual. No bike IDs.
+- **Routes and hills:** FOSSGIS's free Valhalla server (`valhalla1.openstreetmap.de`), one request a second. Fine for a small site;
+  a busy one should run its own or pay for a router.
+- **Lime price:** $1 + $0.55/min as reported in Nov 2026, set by hand in `app/js/trip.js`. Lyft's comes from its live feed.
 - **Weather:** Open-Meteo archive (central SF), used in `daily_trends.py`.
 - **All operators, SF only (monthly):** SFMTA [Shared Mobility Trips](https://www.sfmta.com/reports/shared-mobility-trips),
   saved as `data/sf-monthly-trips.csv` (month, operator, vehicle, trips; Jul 2017 on). Covers Lyft, Lime, Spin and past

@@ -6,3 +6,4 @@ data/live/
 __pycache__/
 .DS_Store
 data/scooters/
+data/docks/

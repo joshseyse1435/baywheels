@@ -1,5 +1,5 @@
 // "The city in numbers" and "About" pages.
-import {esc, num, OPC} from './util.js';
+import {esc, num, clock, OPC} from './util.js';
 import {raceChart, dailyChart, weekHeat} from './charts.js';
 
 const avg = a => a.reduce((s, v) => s + v, 0) / a.length;
@@ -48,6 +48,21 @@ export function cityPage(el, city, S) {
   weekHeat(el.querySelector('#week'), city);
 }
 
+const hourChart = ([real, usual], color) => {
+  const max = Math.max(...real, ...usual);
+  return `<div class="hours" role="img" aria-label="Rides by hour that day compared with a normal day">${real.map((v, h) => `<span title="${clock(h * 60)}: ${num(v)}, normally ${num(usual[h])}"><i style="height:${v / max * 100}%;background:${color}"></i><u style="bottom:${usual[h] / max * 100}%"></u></span>`).join('')}</div><div class="hourlab"><span>12 am</span><span>6 am</span><span>12 pm</span><span>6 pm</span></div>`;
+};
+export function eventsPage(el, city, S, events) {
+  el.innerHTML = shell(`<h1>Days that moved the city</h1>
+    <p>What a ballgame, a festival or a record storm did to bike riding this fall. Bars show rides that day, and the white marks show a normal day. Watch any of them on the map.</p>
+    ${events.map(e => {
+      const day = new Date(e.date + 'T12:00'), dow = day.toLocaleDateString('en-US', {weekday: 'long'}), date = day.toLocaleDateString('en-US', {weekday: 'long', month: 'long', day: 'numeric'});
+      const [a, b] = e.total, ch = Math.round((a / b - 1) * 100), p = e.peak;
+      const story = e.dep ? `In the ${clock(p * 60)} hour, ${num(e.dep[0][p])} rides left the docks around ${esc(e.place)}. A normal ${dow} has ${num(e.dep[1][p])}.` : `The city took ${num(a)} rides, ${Math.abs(ch)}% ${ch < 0 ? 'fewer' : 'more'} than a normal ${dow}.`;
+      return `<section class="event"><div><h2>${esc(e.title)}</h2><p>${date}. ${esc(e.text)}${e.src ? ` <a href="${e.url}" target="_blank" rel="noopener">${esc(e.src)}</a>` : ''}</p><p class="story">${story}</p><a class="primary" href="#e=${e.id}">Watch it on the map</a></div><div class="chart">${hourChart(e.dep || e.city, e.dep ? 'var(--orange)' : 'var(--full)')}</div></section>`;
+    }).join('')}
+    <section><p>Lyft bike rides only. A normal day is the middle value of 3 to 6 ordinary days on the same weekday within four weeks. Other things may have been going on too, so these show what changed, not proof of why.</p></section>`);
+}
 export function aboutPage(el, city) {
   el.innerHTML = shell(`
     <h1>About Fogline</h1>
@@ -61,8 +76,12 @@ export function aboutPage(el, city) {
       <p>Lime doesn’t publish past positions, so the day pattern comes from Fogline’s own recordings. They keep only how many scooters were in each patch of roughly 250 meters, never individual scooters. A patch gains or loses scooters through rides and when Lime’s crews move them.</p>
       <p>San Francisco’s scooter permit requires this feed to be open for the public to use and share, with attribution. Spin suspended service in the city on December 1, 2026, so it appears only in trip totals, complaints and citations.</p>
       <p>Complaints and citations count reports. They depend on who reports and where officers patrol, as well as on how people park.</p></section>
-    <section><h2>Privacy</h2><p>There are no accounts, cookies or analytics. Near me uses your location inside this page only. If you choose to look up an address, that text is sent to OpenStreetMap’s search. The map tiles, fonts and live feed come from OpenFreeMap, Google Fonts, unpkg and Lyft, which receive your IP address like any website.</p></section>
+    <section><h2>Get me there</h2><p>For each choice we find the closest bike or scooter with enough charge and the closest open dock, then ask a street router for a route with its hills. Classic bikes get a flatter route. Bike times come from typical speeds on real San Francisco rides, and the scooter’s speed is our assumption. Lyft’s prices come from its live feed. Lime doesn’t publish its price in its feed, so ours is a reported one from November 2026. Memberships, taxes and out-of-area fees aren’t included.</p></section>
+    <section><h2>Will there be a bike?</h2><p>The forecast starts from the bikes there now and plays out a typical day’s arrivals and departures. We checked it once against real counts, 2 hours 43 minutes ahead on Saturday December 19: it expected about 30 empty stations and 23 were. When it said 80% or more, a bike was there 96% of the time. That is one afternoon, so treat it as a guide.</p></section>
+    <section><h2>Gaps</h2><p>We split the city into patches about 250 meters wide and check for a bike or scooter within 350 meters in a straight line, which is about a 5 minute walk on real streets.</p></section>
+    <section><h2>Privacy</h2><p>There are no accounts, cookies or analytics. Near me uses your location inside this page only. If you choose to look up an address, that text is sent to OpenStreetMap’s search. Get me there also sends the pickup and drop-off points, including your destination for scooters, to a routing server run by FOSSGIS, a nonprofit. The map tiles, fonts and live feed come from OpenFreeMap, Google Fonts, unpkg and Lyft, which receive your IP address like any website.</p></section>
     <section><h2>Sources</h2><ul>
+      <li>Street routes and hills from <a href="https://valhalla.openstreetmap.de/">Valhalla at FOSSGIS</a>, using OpenStreetMap</li>
       <li>Live scooter positions from <a href="https://www.li.me/">Lime</a>, under <a href="https://www.sfmta.com/projects/powered-scooter-share-program-permit">San Francisco’s scooter permit program</a></li>
       <li><a href="https://www.lyft.com/bikes/bay-wheels/system-data">Bay Wheels system data</a>, under its data license</li>
       <li><a href="https://www.sfmta.com/reports/shared-mobility-trips">SFMTA shared mobility trips</a></li>

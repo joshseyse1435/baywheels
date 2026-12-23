@@ -17,13 +17,14 @@
 <div id="app">
   <header id="top">
     <div id="brand"><a id="logo" href="#"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M8 27V9m16 18V9M8 13h16M8 19h16M1 24C5 12 7 9 8 9s4 9 8 9 7-9 8-9 3 3 7 15"/></svg>Fogline</a>
-    <div id="mode" role="group" aria-label="Show"><button type="button" data-m="bike" aria-pressed="true">Bikes</button><button type="button" data-m="scoot" aria-pressed="false">Scooters</button></div></div>
+    <div id="mode" role="group" aria-label="Show"><button type="button" data-m="trip" aria-pressed="false">Get there</button><button type="button" data-m="bike" aria-pressed="true">Bikes</button><button type="button" data-m="scoot" aria-pressed="false">Scooters</button><button type="button" data-m="gaps" aria-pressed="false">Gaps</button></div></div>
     <div id="searchbox">
       <input id="q" type="search" placeholder="Station, neighborhood or address" aria-label="Search stations, neighborhoods or an address" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="hits">
-      <ul id="hits" role="listbox" hidden></ul>
+      <ul id="hits" class="hits" role="listbox" hidden></ul>
     </div>
     <nav>
       <button id="nearme" type="button">Near me</button>
+      <a href="#events">Events</a>
       <a href="#city">The city in numbers</a>
       <a href="#about">About</a>
     </nav>
@@ -31,11 +32,15 @@
 
   <aside id="rail" aria-label="Plan and explore">
     <button id="grab" type="button" aria-label="Expand or collapse the panel"></button>
-    <section id="plan">
-      <h2>Plan a ride</h2>
-      <p class="sentence">From <select id="pf" aria-label="From"></select> to <select id="pt" aria-label="To"></select>, <select id="pd" aria-label="Day"><option value="now">right now</option><option value="0">on a weekday</option><option value="1">on a Saturday</option><option value="2">on a Sunday</option></select><span id="pmwrap" hidden> at <select id="pm" aria-label="Time"></select></span></p>
-      <button id="go" class="primary" type="button">Find my bike</button>
-      <div id="planout" aria-live="polite"></div>
+    <section id="trip" hidden>
+      <h2>Get me there</h2>
+      <form id="tripform" autocomplete="off">
+        <div class="field"><label for="tf">From</label><input id="tf" type="search" placeholder="Address, station or neighborhood" role="combobox" aria-expanded="false" aria-controls="tfl"><ul id="tfl" class="hits" role="listbox" hidden></ul></div>
+        <button id="tfme" class="link" type="button">Use my location</button>
+        <div class="field"><label for="tt">To</label><input id="tt" type="search" placeholder="Address, station or neighborhood" role="combobox" aria-expanded="false" aria-controls="ttl"><ul id="ttl" class="hits" role="listbox" hidden></ul></div>
+        <button class="primary" type="submit">Compare rides</button>
+      </form>
+      <div id="tripout" aria-live="polite"></div>
     </section>
     <section id="find" hidden>
       <h2>Find a scooter</h2>
