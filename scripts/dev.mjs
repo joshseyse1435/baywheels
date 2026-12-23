@@ -1,4 +1,5 @@
-// Runs Fogline locally: serves app/, answers /api/scooters like Vercel does, and records scooter and dock counts every 5 minutes.
+// Runs Fogline locally: serves app/, answers /api/scooters like Vercel does, and records bike dock counts every 5 minutes.
+// Scooters are recorded by GitHub (.github/workflows/record.yml), so the app reads those from there.
 //   node scripts/dev.mjs            http://localhost:8770
 //   node scripts/dev.mjs --no-record
 import {createServer} from 'node:http';
@@ -12,14 +13,14 @@ const ROOT = fileURLToPath(new URL('..', import.meta.url)), APP = join(ROOT, 'ap
 const TYPES = {'.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml'};
 const HEADERS = Object.fromEntries(JSON.parse(await readFile(join(ROOT, 'vercel.json'))).headers[0].headers.map(h => [h.key, h.value]));
 
-if (!process.argv.includes('--no-record')) { record(DATA); setInterval(() => record(DATA), 300_000); }
+if (!process.argv.includes('--no-record')) { const log = () => record(DATA, ['docks', 'prices']); log(); setInterval(log, 300_000); }
 
 createServer(async (q, s) => {
   const send = (code, body, type) => s.writeHead(code, {...HEADERS, 'Content-Type': type, 'Cache-Control': 'no-store'}).end(body);
   try {
     const path = decodeURIComponent(new URL(q.url, 'http://x').pathname);
     if (path === '/api/scooters') { const r = await GET(); return send(r.status, await r.text(), 'application/json'); }
-    const rec = /^\/data\/(scooters|docks)\//.test(path), base = rec ? DATA : APP, rel = rec ? path.slice(5) : path === '/' ? 'index.html' : path;
+    const rec = path.startsWith('/data/docks/'), base = rec ? DATA : APP, rel = rec ? path.slice(5) : path === '/' ? 'index.html' : path;
     const file = normalize(join(base, rel));
     if (!file.startsWith(base + sep)) return send(403, 'No', 'text/plain');
     send(200, await readFile(file), TYPES[extname(file)] || 'application/octet-stream');

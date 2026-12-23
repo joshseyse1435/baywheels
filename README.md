@@ -8,33 +8,33 @@ Plain JavaScript with no build step.
 
     node scripts/dev.mjs    # then open http://localhost:8770
 
-It has four modes. **Get there** compares an e-bike, a classic bike and a scooter door to door, with hills and cost (`js/trip.js`).
+It has three modes. **Get there** compares an e-bike, a classic bike and a scooter door to door, with hills and cost (`js/trip.js`).
 **Bikes** is Lyft: live docks, typical days, moving riders, bike and dock forecasts (`js/forecast.js`). **Scooters** is Lime: every parked
 scooter at its reported position (`/api/scooters`, a small function in `api/` because Lime's feed can't be read from a browser),
 plus a gaining/losing timeline built from our own recordings. It is flat and seen from above, like city lights at night.
-**Events** shows what Giants and Warriors home games do to riding, with the schedule ahead, fares and replays of each game, plus a few
-other big days (`js/games.js`).
 
 **Any day:** the calendar (`js/calendar.js`) opens any day of rides from September to November 2026, plus days we recorded. Each day is one
-60-90 KB file, `app/data/days/<date>.bin`, 5 bytes a ride, written by `scripts/build_days.py <trip csv>...` and read by `js/days.js`. Past bike
-levels there are estimates from arrivals and departures, unless that day has recorded dock counts. For scooters, only recorded days can be opened.
+60-90 KB file, `app/data/days/<date>.bin`, 5 bytes a ride, written by `scripts/build_days.py <trip csv>...` and read by `js/days.js`. For
+scooters, only recorded days can be opened.
 
-**3D:** `js/scene.js` is one WebGL layer inside MapLibre: glass tubes (height = docks, fill = bikes), ride arcs, moving riders and arena beams, sharing depth with
+**3D:** `js/scene.js` is one WebGL layer inside MapLibre: bike towers, ride arcs and moving riders, sharing depth with
 real terrain (AWS Terrain Tiles, drawn 1.5x) and OpenStreetMap buildings. `scripts/build_city3d.py` rebuilds `ground.json` and `towers.json`.
 
-**Recordings:** neither company publishes past positions or dock counts. While `dev.mjs` runs, `scripts/record.mjs` saves scooters per
-~250 m cell to `data/scooters/` and bikes and docks per station to `data/docks/` every 5 minutes, and Lyft's
-listed prices to `data/prices.json` whenever they change (git-ignored, about 5-6 MB a day). No ids or individual scooters are kept. The Vercel site has no
-recorder yet, so its scooter timeline stays empty until one is set up.
+**Recordings:** neither company publishes past positions or dock counts, so we record them.
+- *Scooters:* `.github/workflows/record.yml` runs `scripts/record.mjs` on GitHub around the clock and saves scooters per ~250 m cell on the
+  [`recordings`](../../tree/recordings) branch, about 0.4 MB a day. The app reads them from there (`js/history.js`). Anyone can fork this or send
+  counts to fill gaps: see [CONTRIBUTING.md](CONTRIBUTING.md). GitHub pauses the schedule if the repo sees no activity for 60 days.
+- *Bikes:* while `dev.mjs` runs, bikes and docks per station go to `data/docks/` on this computer every 5 minutes, and Lyft's listed prices to
+  `data/prices.json` when they change. They're git-ignored because [Lyft's terms](https://baywheels-assets.s3.amazonaws.com/data-license-agreement.html)
+  don't allow publishing its data as a stand-alone dataset.
 
 **Deploy to Vercel:** import this repo at https://vercel.com/new and press Deploy. `vercel.json` sets the folder and security headers.
 Only `app/` and the `api/` function are served. After that, every push to `main` updates the site.
 
-**Links:** `#s=SF-J29` station, `#n=22` neighborhood, `#r=from,to` route, `#trip`, `#scooters`, `#events`, `#e=sf-2026-09-25` one game or event, `#city`, `#about`.
+**Links:** `#s=SF-J29` station, `#n=22` neighborhood, `#r=from,to` route, `#trip`, `#scooters`, `#city`, `#about`.
 
 **Refresh the data:** download the last three months of ride files, then
-`python3 -I scripts/build_app_data.py <month.csv>...` rewrites `app/data/`, and `scripts/build_events.py` with the same files rebuilds the events and
-refreshes the MLB and ESPN schedules (ESPN's feed is unofficial and could change). Game times on the site are as of the last run. The three replay days are set in the script,
+`python3 -I scripts/build_app_data.py <month.csv>...` rewrites `app/data/`, and `scripts/build_days.py` the calendar days. The three replay days are set in the script,
 and the dates in the page text (`app/js/`) need updating to match.
 
 

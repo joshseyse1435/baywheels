@@ -1,0 +1,45 @@
+# Counts San Francisco's parked Lime scooters around the clock and saves them on the "recordings" branch.
+# GitHub starts scheduled jobs late when it's busy, so expect gaps longer than 5 minutes.
+name: Record scooters
+on:
+  schedule: [{cron: '2-57/5 * * * *'}]
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency: {group: record, cancel-in-progress: false}
+jobs:
+  record:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v4
+      - name: Take a snapshot and save it
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          day=$(TZ=America/Los_Angeles date +%F)
+          gh auth setup-git
+          url="https://github.com/$REPO.git"
+          # only the newest commit, and only the files this run touches, so runs stay fast as the history grows
+          if git ls-remote --exit-code --heads "$url" recordings >/dev/null; then
+            git clone -q --depth 1 --branch recordings --filter=blob:none --no-checkout "$url" ../rec
+          else
+            git init -q -b recordings ../rec; git -C ../rec remote add origin "$url"
+          fi
+          cd ../rec
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git sparse-checkout set --no-cone /README.md /vercel.json /scooters/index.json "/scooters/$day.json"
+          if git rev-parse -q --verify HEAD >/dev/null; then git checkout -q recordings; else cp "$GITHUB_WORKSPACE"/recordings-branch/* .; fi
+          for try in 1 2 3; do
+            node "$GITHUB_WORKSPACE/scripts/record.mjs" . scooters
+            git add --sparse -A
+            git diff --cached --quiet && exit 0
+            git commit -qm "Scooters $day $(TZ=America/Los_Angeles date +%H:%M)"
+            git push -q origin recordings && exit 0
+            # someone else pushed first: start again from their version
+            git fetch -q --depth 1 origin recordings; git reset -q --hard FETCH_HEAD
+          done
+          exit 1

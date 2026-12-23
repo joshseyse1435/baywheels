@@ -1,6 +1,7 @@
 // Scooter mode's data: live positions, and the day pattern built from recorded counts per ~250 m cell.
 import {metres} from './util.js';
 import {centre} from './grid.js';
+import {recordings, near} from './history.js';
 
 const get = async u => { const r = await fetch(u, {cache: 'no-store'}); if (!r.ok) throw new Error(r.status); return r.json(); };
 const MILE = 1609.34;
@@ -24,38 +25,21 @@ export async function liveScooters(hoodOf) {
 export const same = (list, s) => list.map(x => [metres(x.pos, s.pos), x]).sort((a, b) => a[0] - b[0]).find(x => x[0] < 12)?.[1];
 
 // ---------- recorded days ----------
-let days = [[], [], []];                     // by day type: [{date, rows: [[minute, {cell: scooters}]]}]
-const where = new Map();
-export async function loadHistory(hoodOf) {
-  const files = (await get('data/scooters/index.json')).slice(-28), next = [[], [], []];
-  await Promise.all(files.map(async f => {
-    const date = f.slice(0, 10), w = new Date(date + 'T12:00').getDay(), rows = await get('data/scooters/' + f);
-    if (rows.length) next[w === 6 ? 1 : w === 0 ? 2 : 0].push({date, rows});
-    for (const [, c] of rows) for (const k in c) if (!where.has(k)) { const pos = centre(k); where.set(k, {pos, hood: hoodOf(pos)}); }
-  }));
-  days = next;
-}
-// d is a kind of day (0 weekday, 1 Saturday, 2 Sunday) or one date
-const of = d => typeof d === 'number' ? days[d] : days.flat().filter(x => x.date === d);
-export const dates = () => days.flat().map(x => x.date);
-export const recorded = d => of(d).length;
-export const span = d => of(d).length ? [Math.min(...of(d).map(x => x.rows[0][0])), Math.max(...of(d).map(x => x.rows.at(-1)[0]))] : null;
-function near(rows, min, slack) {
-  let lo = 0, hi = rows.length - 1;
-  while (lo < hi) { const m = (lo + hi) >> 1; if (rows[m][0] < min) lo = m + 1; else hi = m; }
-  const best = [rows[lo - 1], rows[lo]].filter(Boolean).sort((a, b) => Math.abs(a[0] - min) - Math.abs(b[0] - min))[0];
-  return best && Math.abs(best[0] - min) <= slack ? best : null;
-}
-const sum = o => Object.values(o).reduce((n, v) => n + v, 0);
+// GitHub records these around the clock (.github/workflows/record.yml) on the repo's recordings branch. Rows are [minute, {cell: scooters}].
+export const REPO = 'joshseyse1435/baywheels';
+const places = new Map(); let hoodOf = () => null;
+const where = k => { let p = places.get(k); if (!p) { const pos = centre(k); places.set(k, p = {pos, hood: hoodOf(pos)}); } return p; };
+export const useHoods = f => { hoodOf = f; };
+export const scootLog = recordings(`https://raw.githubusercontent.com/${REPO}/recordings/scooters/`, rows => ({sums: rows.map(r => [r[0], Object.values(r[1]).reduce((n, v) => n + v, 0)])}));
 export function total(d, min) {
-  const r = of(d).map(x => near(x.rows, min, 8)).filter(Boolean);
-  return r.length ? r.reduce((n, x) => n + sum(x[1]), 0) / r.length : null;
+  const r = scootLog.of(d).map(x => near(x.sums, min, 15)).filter(Boolean);
+  return r.length ? r.reduce((n, x) => n + x[1], 0) / r.length : null;
 }
 // Scooters per cell at a minute, and the change over the hour before (null until an hour has been recorded).
 export function frame(d, min) {
-  const now = of(d).map(x => [near(x.rows, min, 8), near(x.rows, min - 60, 12)]).filter(x => x[0]);
+  const now = scootLog.of(d).map(x => [near(x.rows, min, 15), near(x.rows, min - 60, 15)]).filter(x => x[0]);
   if (!now.length) return null;
-  const cells = new Map(), put = (k, f, v) => { let c = cells.get(k); if (!c) cells.set(k, c = {n: 0, now: 0, was: 0, ...where.get(k)}); c[f] += v; };
+  const cells = new Map(), put = (k, f, v) => { let c = cells.get(k); if (!c) cells.set(k, c = {n: 0, now: 0, was: 0, ...where(k)}); c[f] += v; };
   const pairs = now.filter(x => x[1]);
   for (const [a] of now) for (const k in a[1]) put(k, 'n', a[1][k] / now.length);
   for (const [a, b] of pairs) { for (const k in a[1]) put(k, 'now', a[1][k] / pairs.length); for (const k in b[1]) put(k, 'was', b[1][k] / pairs.length); }

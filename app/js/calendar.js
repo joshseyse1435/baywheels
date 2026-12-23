@@ -1,9 +1,9 @@
 // The little calendar behind "Pick a day".
-import {esc, num} from './util.js';
+import {esc} from './util.js';
 const key = (y, m, d) => `${y}-${String(m + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
 export const long = d => new Date(d + 'T12:00').toLocaleDateString('en-US', {weekday: 'long', month: 'long', day: 'numeric'});
 let month = null, foot = '';
-// days: Map(date → {v: 0..1 shade, text, mark, part})
+// days: Map(date → {v: 0..1 shade, text, part})
 export function drawCalendar(el, {days, picked, color, title, note, fresh, pick, close}) {
   if (fresh) month = null;
   const all = [...days.keys()].sort(), first = all[0]?.slice(0, 7), last = all.at(-1)?.slice(0, 7);
@@ -14,7 +14,7 @@ export function drawCalendar(el, {days, picked, color, title, note, fresh, pick,
     el.innerHTML = `<div class="calhead"><button type="button" data-step="-1" aria-label="Previous month"${month <= first || !first ? ' disabled' : ''}>‹</button><b aria-live="polite">${new Date(y, m - 1, 1).toLocaleDateString('en-US', {month: 'long', year: 'numeric'})}</b><button type="button" data-step="1" aria-label="Next month"${month >= last || !last ? ' disabled' : ''}>›</button></div>
       <div class="calgrid"><i>S</i><i>M</i><i>T</i><i>W</i><i>T</i><i>F</i><i>S</i>${'<span></span>'.repeat(lead)}${Array.from({length: n}, (_, i) => {
         const d = key(y, m - 1, i + 1), x = days.get(d);
-        return `<button type="button" data-date="${d}"${x ? '' : ' disabled'} aria-pressed="${d === picked}" aria-label="${x ? esc(say(d)) : long(d) + ', no data'}" style="--c:${color};--v:${x ? (x.v * 62).toFixed(0) : 0}%"${x?.part ? ' class="part"' : ''}>${i + 1}${x?.mark ? '<u></u>' : ''}</button>`;
+        return `<button type="button" data-date="${d}"${x ? '' : ' disabled'} aria-pressed="${d === picked}" aria-label="${x ? esc(say(d)) : long(d) + ', no data'}" style="--c:${color};--v:${x ? (x.v * 62).toFixed(0) : 0}%"${x?.part ? ' class="part"' : ''}>${i + 1}</button>`;
       }).join('')}</div><p>${esc(foot)}</p><small>${title}</small>`;
     if (focus) (el.querySelector(focus + ':not(:disabled)') || el.querySelector('[data-step]:not(:disabled)'))?.focus();
   };
@@ -33,4 +33,3 @@ export function drawCalendar(el, {days, picked, color, title, note, fresh, pick,
   };
   draw();
 }
-export const rideText = (n, event) => `${num(n)} rides${event ? `. ${event}` : ''}`;
