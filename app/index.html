@@ -7,6 +7,9 @@
 <meta name="description" content="A live map of San Francisco's shared bikes and scooters: where bikes are now, how the city moves hour by hour, and how the companies compare.">
 <meta name="theme-color" content="#0a1c1f">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="manifest" href="site.webmanifest">
+<meta name="apple-mobile-web-app-title" content="Fogline">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;700&display=swap" rel="stylesheet">
@@ -49,10 +52,12 @@
     </section>
     <section id="mine" hidden>
       <div id="minepick">
-        <h2>When should you leave?</h2>
-        <p>Pick your station to see when its bikes usually run out.</p>
+        <h2 id="picktitle">When should you leave?</h2>
+        <p id="picktext">Pick your station to see when its bikes usually run out.</p>
         <div class="field"><input id="mq" type="search" placeholder="Station or address" aria-label="Your station or address" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="mql"><ul id="mql" class="hits" role="listbox" hidden></ul></div>
         <button id="mineme" class="link" type="button">Use my location</button>
+        <button id="minedrop" class="link" type="button" hidden>Remove work station</button>
+        <button id="minecancel" class="link" type="button" hidden>Cancel</button>
       </div>
       <div id="mineout" aria-live="polite"></div>
     </section>

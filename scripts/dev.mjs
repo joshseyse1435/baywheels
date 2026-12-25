@@ -10,7 +10,7 @@ import {GET} from '../api/scooters.mjs';
 import {record} from './record.mjs';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url)), APP = join(ROOT, 'app'), DATA = join(ROOT, 'data');
-const TYPES = {'.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml'};
+const TYPES = {'.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.webmanifest': 'application/manifest+json'};
 const HEADERS = Object.fromEntries(JSON.parse(await readFile(join(ROOT, 'vercel.json'))).headers[0].headers.map(h => [h.key, h.value]));
 
 if (!process.argv.includes('--no-record')) { const log = () => record(DATA, ['docks', 'prices']); log(); setInterval(log, 300_000); }

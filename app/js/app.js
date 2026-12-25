@@ -7,6 +7,7 @@ import {drawCalendar, long} from './calendar.js';
 import {forecast, chance} from './forecast.js';
 import {makeScene, groundFrom, seaLevel, TALL} from './scene.js';
 import {answer, morning, recallMine, saveMine} from './mine.js';
+import {arrival, rideMin, status, news, allow, notify} from './commute.js';
 import {makeStory, seenStory} from './story.js';
 import {compare, advice, price} from './trip.js';
 import {cityPage, aboutPage} from './city.js';
@@ -220,7 +221,7 @@ async function pollScooters() {
 async function poll() {
   loadLog();
   if (!bikeMode()) await pollScooters();
-  if (scootMode()) return;
+  if (scootMode() && !watching()) return;   // an alert needs bike counts whatever is on screen
   try {
     const [a, b] = await Promise.all([json(GBFS + 'station_status.json', {cache: 'no-store'}), json(GBFS + 'free_bike_status.json', {cache: 'no-store'})]);
     live = new Map(a.data.stations.map(x => [x.station_id, {b: x.num_bikes_available, e: x.num_ebikes_available || 0, d: x.num_docks_available, on: x.is_installed && x.is_renting}]));
@@ -228,6 +229,7 @@ async function poll() {
     liveAt = a.last_updated; liveFail = false;
   } catch { liveFail = true; }
   if (st.live && !scootMode()) { Object.assign(st, sfNow()); refresh(); }
+  checkWatch();
 }
 
 // ---------- left panel ----------
@@ -380,7 +382,7 @@ $('card').addEventListener('click', async e => {
   else if ('share' in t.dataset) { try { await navigator.clipboard.writeText(location.href); toast('Link copied'); } catch { toast('Copy the address from your browser bar'); } }
 });
 let toastT;
-function toast(m) { $('toast').textContent = m; $('toast').hidden = false; clearTimeout(toastT); toastT = setTimeout(() => $('toast').hidden = true, 3500); }
+function toast(m, ms = 3500) { $('toast').textContent = m; $('toast').hidden = false; clearTimeout(toastT); toastT = setTimeout(() => $('toast').hidden = true, ms); }
 
 // On phones the panel folds away first, which changes the map's height; move the map once that has finished.
 function folded(move) {
@@ -611,40 +613,106 @@ suggest($('q'), $('hits'), x => !scootMode() || x.go[0] === 'n', async x => {
   catch { toast('Address search isn’t answering. Try a station or neighborhood.'); }
 });
 
-// ---------- my station ----------
-let mine = recallMine(), flagMark; if (!byId.has(mine?.id)) mine = null;   // {id, walk}
-const flyMine = () => { const s = S[byId.get(mine.id)]; map.easeTo({center: s.pos, zoom: 14.6, pitch: 60, duration: calm ? 0 : 1400}); };
-function flag() {   // names your station on the bike map
-  flagMark?.remove(); flagMark = null; if (!mine || !ready || !bikeMode()) return;
-  const el = document.createElement('div'); el.className = 'flag'; el.textContent = 'My station';
-  flagMark = new maplibregl.Marker({element: el, anchor: 'top', offset: [0, 8]}).setLngLat(S[byId.get(mine.id)].pos).addTo(map);
+// ---------- my station and commute ----------
+let mine = recallMine(), flags = [], picking = null, back = null, drawn = '', said = null, installer = null;
+if (!byId.has(mine?.id)) mine = null;   // {id, walk, to, toWalk, watch}: the station by home, the one by work, and an alert that's on
+if (mine && !byId.has(mine.to)) delete mine.to;
+const station = id => S[byId.get(id)], V = s => live?.get(s.uuid);
+const flyMine = () => map.easeTo({center: station(mine.id).pos, zoom: 14.6, pitch: 60, duration: calm ? 0 : 1400});
+function flag() {   // names your stations on the bike map
+  flags.forEach(f => f.remove()); flags = []; if (!mine || !ready || !bikeMode()) return;
+  for (const [id, name] of [[mine.id, mine.to ? 'Home' : 'My station'], [mine.to, 'Work']]) if (id) {
+    const el = document.createElement('div'); el.className = 'flag'; el.textContent = name;
+    flags.push(new maplibregl.Marker({element: el, anchor: 'top', offset: [0, 8]}).setLngLat(station(id).pos).addTo(map));
+  }
 }
-function setMine(s, walk = 5) {
-  mine = s ? {id: s.id, walk: Math.min(30, walk)} : null; saveMine(mine); flag(); drawMine(); card();
+function setMine(s, walk = 5) {   // the home station; null forgets everything
+  const same = mine?.to && s && mine.to !== s.id ? {to: mine.to, toWalk: mine.toWalk} : {};
+  mine = s ? {id: s.id, walk: Math.min(30, walk), ...same} : null; picking = said = back = null; saveMine(mine); flag(); drawMine(); card();
   if (s) { $('rail').scrollTop = 0; $('rail').classList.add('open'); setTimeout(flyMine, wide() ? 0 : 350); }
 }
+function setWork(s, walk = 5) {
+  if (s?.id === mine.id) return toast('That’s your home station. Pick a different one.');
+  if (s) Object.assign(mine, {to: s.id, toWalk: Math.min(30, walk)}); else { delete mine.to; delete mine.toWalk; }
+  delete mine.watch; picking = said = back = null; saveMine(mine); flag(); drawMine();
+  if (s) fit([station(mine.id).pos, s.pos]);
+}
+// Which way you're going: to work from the evening until noon, home in between, unless you say otherwise.
+const homeward = () => !!mine.to && (back ?? (sfNow().min >= 720 && sfNow().min < 1200));
+const nearby = (s, ok) => live && S.filter(x => x !== s && V(x)?.on && ok(V(x))).sort((p, q) => metres(s.pos, p.pos) - metres(s.pos, q.pos))[0];
+function leg(home) {
+  const a = station(home ? mine.to : mine.id), b = mine.to ? station(home ? mine.id : mine.to) : null, walk = home ? mine.toWalk : mine.walk, now = sfNow(), v = V(a), vb = b && V(b);
+  const ans = answer(a, v, now, walk), end = b && arrival(b, vb, now, walk + rideMin(a, b, b.i));
+  return {a, b, v, vb, walk, ans, end, bikes: ans.other && nearby(a, x => x.b > 2), docks: vb && end.p < .6 && nearby(b, x => x.d > 4)};
+}
+const phone = matchMedia('(pointer:coarse)').matches, apple = /iPhone|iPad|iPod/.test(navigator.userAgent), installed = matchMedia('(display-mode:standalone)').matches || navigator.standalone;
+const watching = () => mine?.watch && mine.watch.until > Date.now();
 function drawMine() {
   const show = bikeMode() && st.live; $('mine').hidden = !show; if (!show) return;
-  $('minepick').hidden = !!mine; $('mineout').hidden = !mine;
-  if (!mine || document.activeElement?.id === 'walk') return;
-  const s = S[byId.get(mine.id)], v = live?.get(s.uuid), a = answer(s, v, st, mine.walk), day = new Date(sfDay() + 'T12:00').getDay();
-  const other = a.other && live && S.filter(x => x !== s && live.get(x.uuid)?.on && live.get(x.uuid).b > 2).sort((p, q) => metres(s.pos, p.pos) - metres(s.pos, q.pos))[0], next = morning(s, v, st, day, mine.walk);
-  $('mineout').innerHTML = `<h2>${a.title}</h2><p>${v?.on && v.b ? `${plural(v.b, 'bike')} now, ${v.e} electric. ` : ''}${a.text}</p>
-    ${other ? `<ul class="list">${go('s=' + other.id, other.name, `${walkMin(metres(s.pos, other.pos))} min walk from yours`, plural(live.get(other.uuid).b, 'bike'), COL.ok)}</ul>` : ''}${next ? `<p>${next}</p>` : ''}
-    <p class="note"><a href="#s=${s.id}">${esc(s.name)}</a>, <select id="walk" aria-label="Minutes to walk to your station">${Array.from({length: 30}, (_, i) => `<option value="${i + 1}"${i + 1 === mine.walk ? ' selected' : ''}>${i + 1} min</option>`).join('')}</select> walk. <button class="link" type="button" data-drop>Change</button></p>`;
+  const pick = !mine || picking, work = picking === 'to';
+  $('minepick').hidden = !pick; $('mineout').hidden = !!pick;
+  if (pick) {
+    $('picktitle').textContent = work ? 'Where do you ride to?' : 'When should you leave?';
+    $('picktext').textContent = work ? 'Pick the station by work or school to see if there’ll be an open dock when you arrive.' : 'Pick your station to see when its bikes usually run out.';
+    $('mineme').hidden = work; $('minecancel').hidden = !mine; $('minedrop').hidden = !(work && mine.to); return;
+  }
+  if (document.activeElement?.id === 'walk') return;
+  const home = homeward(), {a, b, v, walk, ans, end, bikes, docks} = leg(home), next = home || dayOff() ? '' : morning(a, v, sfNow(), new Date(sfDay() + 'T12:00').getDay(), walk), w = watching();
+  const alt = (s, sub, n, what) => `<ul class="list">${go('s=' + s.id, s.name, sub, plural(n, what), COL.ok)}</ul>`;
+  const html = `${b ? `<div class="tabs"><button type="button" data-way="0" aria-pressed="${!home}">To work</button><button type="button" data-way="1" aria-pressed="${home}">Back home</button></div>` : ''}
+    <h2>${ans.title}</h2><p>${v?.on && v.b && ans.title !== 'Leave now' ? `${plural(v.b, 'bike')} now, ${v.e} electric. ` : ''}${ans.text}</p>
+    ${bikes ? alt(bikes, `${walkMin(metres(a.pos, bikes.pos))} min walk from there`, V(bikes).b, 'bike') : ''}${next ? `<p>${next}</p>` : ''}
+    ${end?.text ? `<p>${esc(end.text)}</p>` : ''}${docks ? alt(docks, `${walkMin(metres(b.pos, docks.pos))} min walk from there`, V(docks).d, 'open dock') : ''}
+    ${said ? `<p class="said"><b>${esc(said.at)}</b> ${esc(said.text)}</p>` : ''}
+    ${w ? `<p class="watch">Watching ${esc(station(mine.watch.home ? mine.to : mine.id).name)}${b ? ' and your docks' : ''} until ${clock(Math.round((sfNow().min + (mine.watch.until - Date.now()) / 60000) / 5) * 5)}. ${phone ? 'Keep Fogline open with your screen on.' : 'Keep this tab open.'} <button class="link" type="button" data-unwatch>Stop</button></p>` : '<button class="primary" type="button" data-watch>Alert me when it’s time to leave</button>'}
+    <p class="note"><a href="#s=${a.id}">${esc(a.name)}</a>, <select id="walk" aria-label="Minutes to walk to this station">${Array.from({length: 30}, (_, i) => `<option value="${i + 1}"${i + 1 === walk ? ' selected' : ''}>${i + 1} min</option>`).join('')}</select> walk. <button class="link" type="button" data-pick="${home ? 'to' : 'id'}">Change</button></p>
+    <p class="note">${b ? `<a href="#s=${b.id}">${esc(b.name)}</a>, about ${rideMin(a, b, b.i)} min ride. <button class="link" type="button" data-pick="${home ? 'id' : 'to'}">Change</button>` : '<button class="link" type="button" data-pick="to">Add your work station</button>'}</p>
+    ${!installed && (installer || apple) ? '<p class="note"><button class="link" type="button" data-install>Add Fogline to your home screen</button></p>' : ''}`;
+  if (html !== drawn || !$('mineout').firstChild) $('mineout').innerHTML = drawn = html;
+}
+// The morning estimate is for working days, so it's left out before (or early on) the fixed holidays.
+const dayOff = () => { const d = new Date(sfDay() + 'T12:00'); if (sfNow().min >= 300) d.setDate(d.getDate() + 1); return ['1-1', '7-4', '12-25'].includes(`${d.getMonth() + 1}-${d.getDate()}`); };
+const stamp = () => clock(sfNow().min);
+async function startWatch() {
+  const home = homeward(), l = leg(home); if (!l.v) return toast('Still waiting for the live count. Try again in a moment.');
+  mine.watch = {until: Date.now() + 4 * 3600e3, home, was: status(l.ans, l.v, l.end, l.vb)}; said = null; saveMine(mine); drawMine();
+  const out = await allow();
+  toast(!out ? (apple && !installed ? 'On iPhone, add Fogline to your home screen to get notifications. Until then, alerts show on this page.' : 'Notifications are off for this site, so alerts will only show on this page.') : l.ans.level === 2 ? 'We’ll tell you when bikes are back' : l.ans.level === 1 ? 'It’s already time to leave. We’ll tell you if the bikes run out.' : 'We’ll tell you when it’s time to leave', 7000);
+}
+function tell(title, body) { said = {at: stamp(), text: `${title}. ${body}`}; notify(title, body); toast(title, 9000); }
+function checkWatch() {   // after every live count
+  if (!mine?.watch) return;
+  if (!watching()) { delete mine.watch; saveMine(mine); return drawMine(); }
+  const w = mine.watch;
+  if (liveFail) { if (!w.lost && Date.now() / 1000 - liveAt > 600) { w.lost = true; saveMine(mine); tell('Fogline lost the live bike count', 'It will keep trying. Check the Bay Wheels app before you leave.'); drawMine(); } return; }
+  w.lost = false;
+  const l = leg(w.home), near = (s, from, n, what) => s ? `${s.name} has ${plural(n, what)}, ${walkMin(metres(from.pos, s.pos))} min walk from there.` : '';
+  if (!l.v) return;
+  const [say, was] = news(w.was, status(l.ans, l.v, l.end, l.vb), {...l, otherBikes: near(l.bikes, l.a, l.bikes && V(l.bikes).b, 'bike'), otherDocks: near(l.docks, l.b, l.docks && V(l.docks).d, 'open dock')});
+  w.was = was; saveMine(mine);
+  if (say.length) { say.forEach(x => tell(...x)); said.text = say.map(x => x.join('. ')).join(' '); drawMine(); }
 }
 const sfDay = () => new Intl.DateTimeFormat('en-CA', {timeZone: 'America/Los_Angeles'}).format(new Date());
-const closest = p => S.filter(s => !live || live.get(s.uuid)?.on).sort((a, b) => metres(p, a.pos) - metres(p, b.pos))[0];
-const nearMine = p => { const s = closest(p); setMine(s, walkMin(metres(p, s.pos))); };
+const closest = p => S.filter(s => !live || V(s)?.on).sort((a, b) => metres(p, a.pos) - metres(p, b.pos))[0];
+const choose = (s, walk) => picking === 'to' ? setWork(s, walk) : setMine(s, walk);
+const nearMine = p => { const s = closest(p); choose(s, walkMin(metres(p, s.pos))); };
 function pickStation() { $('rail').classList.add('open'); $('rail').scrollTop = 0; $('mq').focus(); }
-$('mineout').onclick = e => {
-  const b = e.target.closest('button'); if (!b) return;
-  if (b.dataset.go) location.hash = b.dataset.go; else if ('drop' in b.dataset) { setMine(null); pickStation(); }
+$('mineout').onclick = async e => {
+  const b = e.target.closest('button'), d = b?.dataset; if (!b) return;
+  if (d.go) location.hash = d.go;
+  else if (d.way) { back = d.way === '1'; drawMine(); $('mineout').querySelector(`[data-way="${d.way}"]`).focus(); }
+  else if (d.pick) { picking = d.pick; drawMine(); pickStation(); }
+  else if ('watch' in d) startWatch();
+  else if ('unwatch' in d) { delete mine.watch; said = null; saveMine(mine); drawMine(); }
+  else if ('install' in d) { if (installer) { installer.prompt(); installer = null; drawMine(); } else toast('Tap the Share button, then “Add to Home Screen”', 7000); }
 };
-$('mineout').onchange = e => { mine.walk = +e.target.value; e.target.blur(); saveMine(mine); drawMine(); };
+$('mineout').onchange = e => { mine[homeward() ? 'toWalk' : 'walk'] = +e.target.value; e.target.blur(); saveMine(mine); drawMine(); };
+$('minecancel').onclick = () => { picking = null; drawMine(); };
+$('minedrop').onclick = () => setWork(null);
+addEventListener('beforeinstallprompt', e => { e.preventDefault(); installer = e; drawMine(); });
 suggest($('mq'), $('mql'), x => x.go[0] === 's', async x => {
   $('mq').value = ''; $('mq').blur();
-  if (x.go) return setMine(S[byId.get(x.go.slice(2))]);
+  if (x.go) return choose(station(x.go.slice(2)));
   try { const p = await geocode(x.addr); if (p) nearMine(p); else toast('No San Francisco address matched that'); } catch { toast('Address search isn’t answering. Try a station name.'); }
 });
 $('mineme').onclick = () => locate(nearMine);
@@ -736,5 +804,5 @@ const leaveStory = () => { history.replaceState(null, '', location.pathname + lo
 const story = makeStory({S, city, map, st, wide, calm, setMode, paint, toast, now: sfNow, view: VIEW, scooters: () => scoots?.length, pickStation,
   home: leaveStory});
 refresh(); requestAnimationFrame(tick);
-poll(); setInterval(() => { if (!document.hidden) poll(); }, 60000);
+poll(); setInterval(() => { if (!document.hidden || watching()) poll(); }, 60000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() / 1000 - (scootMode() ? scootAt : liveAt) > 70) poll(); });

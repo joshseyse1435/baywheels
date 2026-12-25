@@ -20,6 +20,8 @@ scooters, only recorded days can be opened.
 **Filters:** on live bikes, minimums for bikes, e-bikes, classic bikes and open docks combine (`NEEDS` in `js/util.js`).
 
 **My station:** `js/mine.js` turns the live count and forecast into "Leave by 7:55 am". The choice stays in the browser's localStorage.
+Adding a work station also checks docks at the other end, and "Alert me" watches both for 4 hours (`js/commute.js`). Alerts are notifications
+shown by the open page through `sw.js`; nothing runs on a server, so they stop when the page closes. `site.webmanifest` makes it installable.
 
 **The story:** `js/story.js` plays seven scenes on the map in about a minute, on a first visit or from `#story`. Each scene has a link
 (`#story=dawn`, `rush`, `home`, `park`, `storm`, `scooters`, `you`). Its numbers are computed from the ride data; the days are set at the top of the file.
