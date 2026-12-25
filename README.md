@@ -1,7 +1,7 @@
 # San Francisco scooter counts
 
-How many Lime scooters are parked in each part of San Francisco, saved about every 5 to 15 minutes since December 22, 2026.
-GitHub adds to this branch by itself (`.github/workflows/record.yml` on `main`). There are gaps when GitHub runs late or Lime's feed is down.
+How many Lime scooters are parked in each part of San Francisco, saved about every 5 minutes. Recording began on December 22, 2026, with long gaps until late on December 24.
+GitHub adds to this branch by itself (`.github/workflows/record.yml` on `main`). There are gaps when a job stops early or Lime's feed is down.
 
 **Location data from Lime**, from its public San Francisco feed. The city's scooter permit (FY25-26, Appendix 3) lets the public
 "use, modify, and share the data from the API without restriction beyond attribution", so keep the credit to Lime if you reuse this.
