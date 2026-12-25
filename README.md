@@ -28,7 +28,8 @@ scooters, only recorded days can be opened.
 real terrain (AWS Terrain Tiles, drawn 1.5x) and OpenStreetMap buildings. `scripts/build_city3d.py` rebuilds `ground.json` and `towers.json`.
 
 **Recordings:** neither company publishes past positions or dock counts, so we record them.
-- *Scooters:* `.github/workflows/record.yml` runs `scripts/record.mjs` on GitHub around the clock and saves scooters per ~250 m cell on the
+- *Scooters:* `.github/workflows/record.yml` records on GitHub around the clock (`scripts/record_loop.sh`, every 5 minutes; each run lasts
+  almost 6 hours, then starts the next) and saves scooters per ~250 m cell on the
   [`recordings`](../../tree/recordings) branch, about 0.4 MB a day. The app reads them from there (`js/history.js`). Anyone can fork this or send
   counts to fill gaps: see [CONTRIBUTING.md](CONTRIBUTING.md). GitHub pauses the schedule if the repo sees no activity for 60 days.
 - *Bikes:* while `dev.mjs` runs, bikes and docks per station go to `data/docks/` on this computer every 5 minutes, and Lyft's listed prices to
