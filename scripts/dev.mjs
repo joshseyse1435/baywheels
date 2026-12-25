@@ -1,4 +1,4 @@
-// Runs Fogline locally: serves app/, answers /api/scooters like Vercel does, and records bike dock counts every 5 minutes.
+// Runs Last Bike Standing locally: serves app/, answers /api/scooters like Vercel does, and records bike dock counts every 5 minutes.
 // Scooters are recorded by GitHub (.github/workflows/record.yml), so the app reads those from there.
 //   node scripts/dev.mjs            http://localhost:8770
 //   node scripts/dev.mjs --no-record
@@ -25,4 +25,4 @@ createServer(async (q, s) => {
     if (!file.startsWith(base + sep)) return send(403, 'No', 'text/plain');
     send(200, await readFile(file), TYPES[extname(file)] || 'application/octet-stream');
   } catch { send(404, 'Not found', 'text/plain'); }
-}).listen(8770, '127.0.0.1', () => console.log('Fogline on http://localhost:8770'));
+}).listen(8770, '127.0.0.1', () => console.log('Last Bike Standing on http://localhost:8770'));

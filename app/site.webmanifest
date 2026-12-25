@@ -1,6 +1,6 @@
 {
-  "name": "Fogline",
-  "short_name": "Fogline",
+  "name": "Last Bike Standing",
+  "short_name": "Last Bike",
   "description": "San Francisco's shared bikes and scooters, live.",
   "id": "/", "start_url": "/", "scope": "/",
   "display": "standalone",

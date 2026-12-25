@@ -1,4 +1,4 @@
-// The commute: docks where you're going, and alerts while Fogline is open.
+// The commute: docks where you're going, and alerts while Last Bike Standing is open.
 import {clock, metres, plural} from './util.js';
 import {forecast, chance} from './forecast.js';
 

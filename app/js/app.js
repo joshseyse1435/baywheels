@@ -202,7 +202,8 @@ async function recall() {
   try { if (await l.ensure(day) && l === log() && day === recDay()) refresh(); } catch { if (l === scootLog && !st.live) toast('The recordings could not load. Try again in a minute.'); }
 }
 async function loadLog() {
-  const l = log(), m = st.mode; if (m === 'trip' || Date.now() - logged[m] < 290000) return;
+  const l = log(), m = st.mode; if (l !== scootLog && !['localhost', '127.0.0.1'].includes(location.hostname)) return;   // dock counts are only on the computer that recorded them
+  if (m === 'trip' || Date.now() - logged[m] < 290000) return;
   logged[m] = Date.now();
   try { await l.load(); } catch { if (l === scootLog) logged[m] -= 235000; return; }   // look again in a minute
   if (l !== log()) return;
@@ -288,7 +289,7 @@ function scootPanel() {
   }
   const f = frame(recDay(), st.min), sp = scootLog.span(recDay()), when = st.date ? long(st.date) : `a ${DAYS[st.day]}`;
   if (!f && scootLog.recorded(recDay()) > scootLog.of(recDay()).length) return '<p class="lead">Loading the recorded counts…</p>';
-  if (!f) return `<p class="lead">${sp ? `No scooter counts for ${clock(st.min)} on ${when}${st.date ? '' : ' yet'}.` : `No ${DAYS[st.day]} has been recorded yet.`}</p><p class="note">${sp ? `Recorded so far: ${clock(sp[0])} to ${clock(sp[1])}. ` : ''}Lime publishes only where scooters are now, so this day fills in as Fogline records it.</p>`;
+  if (!f) return `<p class="lead">${sp ? `No scooter counts for ${clock(st.min)} on ${when}${st.date ? '' : ' yet'}.` : `No ${DAYS[st.day]} has been recorded yet.`}</p><p class="note">${sp ? `Recorded so far: ${clock(sp[0])} to ${clock(sp[1])}. ` : ''}Lime publishes only where scooters are now, so this day fills in as Last Bike Standing records it.</p>`;
   const net = H.map(h => [h, 0]); f.list.forEach(c => { if (c.hood != null && c.d) net[c.hood][1] += c.d; });
   net.sort((a, b) => b[1] - a[1]);
   const row = ([h, v]) => go('n=' + h.i, h.name, 'change in the past hour', (v > 0 ? '+' : '−') + num(Math.abs(v)), COL[v > 0 ? 'in' : 'out']);
@@ -404,7 +405,7 @@ function route() {
   const page = {city: cityPage, about: aboutPage}[h];
   sheet.hidden = !page;
   $('app').inert = !sheet.hidden;
-  document.title = ({scooters: 'Scooters | Fogline', trip: 'Get me there | Fogline', city: 'The city in numbers | Fogline', about: 'About | Fogline'})[h] || 'Fogline';
+  document.title = ({scooters: 'Scooters | Last Bike Standing', trip: 'Get me there | Last Bike Standing', city: 'The city in numbers | Last Bike Standing', about: 'About | Last Bike Standing'})[h] || 'Last Bike Standing';
   if (!sheet.hidden) { stop(); page(sheet, city, S); sheet.scrollTop = 0; sheet.querySelector('a').focus({preventScroll: true}); return; }
   if (was) sheet.replaceChildren();
   const [k, v = ''] = h.split('=');
@@ -418,13 +419,13 @@ function route() {
   if (!ready) return;
   if (st.sel != null) {
     const s = S[st.sel], max = s.to[0]?.[1] || 1;
-    document.title = `${s.name} | Fogline`;
+    document.title = `${s.name} | Last Bike Standing`;
     setArcs(s.to.slice(0, 5).map(([j, c]) => line(s.pos, S[j].pos, COL.ok, 1 + c / max * 3.5)));
     if (st.reports) toggleReports(false);
     folded(() => map.easeTo({center: s.pos, zoom: Math.max(map.getZoom(), 14.4), pitch: tilt(60), offset: wide() ? [-160, 0] : [0, -(innerHeight - 292) * .2], duration: calm ? 0 : 900}));
   } else if (st.hood != null) {
     const x = H[st.hood], to = city.hoodroutes.filter(r => r[0] === x.i && r[1] !== x.i).slice(0, 5);
-    document.title = `${x.name} | Fogline`;
+    document.title = `${x.name} | Last Bike Standing`;
     folded(() => map.easeTo({center: x.c, zoom: 13.8, pitch: tilt(60), offset: wide() ? [-160, 0] : [0, -(innerHeight - 292) * .2], duration: calm ? 0 : 900}));
     setArcs(st.reports || !bikeMode() ? [] : to.map(r => line(x.c, H[r[1]].c, COL.ok, 1 + r[2] / to[0][2] * 4)));
   } else if (k === 'r') {
@@ -490,7 +491,7 @@ function calDays() {
 function openCal(focus) {
   $('cal').hidden = false; $('pick').setAttribute('aria-expanded', true);
   drawCalendar($('cal'), {fresh: focus, days: calDays(), picked: st.date, color: scootMode() ? LIME : COL.out, close: () => { closeCal(); $('pick').focus(); }, pick: d => { closeCal(); pickDay(d); },
-    note: scootMode() ? 'Pick a day Fogline has recorded.' : 'Pick any day to replay it.',
+    note: scootMode() ? 'Pick a day Last Bike Standing has recorded.' : 'Pick any day to replay it.',
     title: scootMode() ? 'Lime doesn’t publish where scooters were, so only days we recorded are here.' : 'Darker means fewer rides. December rides come out in early January.'});
   if (focus) $('cal').querySelector('[aria-pressed=true], [data-date]:not(:disabled)')?.focus();
 }
@@ -664,10 +665,10 @@ function drawMine() {
     ${bikes ? alt(bikes, `${walkMin(metres(a.pos, bikes.pos))} min walk from there`, V(bikes).b, 'bike') : ''}${next ? `<p>${next}</p>` : ''}
     ${end?.text ? `<p>${esc(end.text)}</p>` : ''}${docks ? alt(docks, `${walkMin(metres(b.pos, docks.pos))} min walk from there`, V(docks).d, 'open dock') : ''}
     ${said ? `<p class="said"><b>${esc(said.at)}</b> ${esc(said.text)}</p>` : ''}
-    ${w ? `<p class="watch">Watching ${esc(station(mine.watch.home ? mine.to : mine.id).name)}${b ? ' and your docks' : ''} until ${clock(Math.round((sfNow().min + (mine.watch.until - Date.now()) / 60000) / 5) * 5)}. ${phone ? 'Keep Fogline open with your screen on.' : 'Keep this tab open.'} <button class="link" type="button" data-unwatch>Stop</button></p>` : '<button class="primary" type="button" data-watch>Alert me when it’s time to leave</button>'}
+    ${w ? `<p class="watch">Watching ${esc(station(mine.watch.home ? mine.to : mine.id).name)}${b ? ' and your docks' : ''} until ${clock(Math.round((sfNow().min + (mine.watch.until - Date.now()) / 60000) / 5) * 5)}. ${phone ? 'Keep Last Bike Standing open with your screen on.' : 'Keep this tab open.'} <button class="link" type="button" data-unwatch>Stop</button></p>` : '<button class="primary" type="button" data-watch>Alert me when it’s time to leave</button>'}
     <p class="note"><a href="#s=${a.id}">${esc(a.name)}</a>, <select id="walk" aria-label="Minutes to walk to this station">${Array.from({length: 30}, (_, i) => `<option value="${i + 1}"${i + 1 === walk ? ' selected' : ''}>${i + 1} min</option>`).join('')}</select> walk. <button class="link" type="button" data-pick="${home ? 'to' : 'id'}">Change</button></p>
     <p class="note">${b ? `<a href="#s=${b.id}">${esc(b.name)}</a>, about ${rideMin(a, b, b.i)} min ride. <button class="link" type="button" data-pick="${home ? 'id' : 'to'}">Change</button>` : '<button class="link" type="button" data-pick="to">Add your work station</button>'}</p>
-    ${!installed && (installer || apple) ? '<p class="note"><button class="link" type="button" data-install>Add Fogline to your home screen</button></p>' : ''}`;
+    ${!installed && (installer || apple) ? '<p class="note"><button class="link" type="button" data-install>Add Last Bike Standing to your home screen</button></p>' : ''}`;
   if (html !== drawn || !$('mineout').firstChild) $('mineout').innerHTML = drawn = html;
 }
 // The morning estimate is for working days, so it's left out before (or early on) the fixed holidays.
@@ -677,14 +678,14 @@ async function startWatch() {
   const home = homeward(), l = leg(home); if (!l.v) return toast('Still waiting for the live count. Try again in a moment.');
   mine.watch = {until: Date.now() + 4 * 3600e3, home, was: status(l.ans, l.v, l.end, l.vb)}; said = null; saveMine(mine); drawMine();
   const out = await allow();
-  toast(!out ? (apple && !installed ? 'On iPhone, add Fogline to your home screen to get notifications. Until then, alerts show on this page.' : 'Notifications are off for this site, so alerts will only show on this page.') : l.ans.level === 2 ? 'We’ll tell you when bikes are back' : l.ans.level === 1 ? 'It’s already time to leave. We’ll tell you if the bikes run out.' : 'We’ll tell you when it’s time to leave', 7000);
+  toast(!out ? (apple && !installed ? 'On iPhone, add Last Bike Standing to your home screen to get notifications. Until then, alerts show on this page.' : 'Notifications are off for this site, so alerts will only show on this page.') : l.ans.level === 2 ? 'We’ll tell you when bikes are back' : l.ans.level === 1 ? 'It’s already time to leave. We’ll tell you if the bikes run out.' : 'We’ll tell you when it’s time to leave', 7000);
 }
 function tell(title, body) { said = {at: stamp(), text: `${title}. ${body}`}; notify(title, body); toast(title, 9000); }
 function checkWatch() {   // after every live count
   if (!mine?.watch) return;
   if (!watching()) { delete mine.watch; saveMine(mine); return drawMine(); }
   const w = mine.watch;
-  if (liveFail) { if (!w.lost && Date.now() / 1000 - liveAt > 600) { w.lost = true; saveMine(mine); tell('Fogline lost the live bike count', 'It will keep trying. Check the Bay Wheels app before you leave.'); drawMine(); } return; }
+  if (liveFail) { if (!w.lost && Date.now() / 1000 - liveAt > 600) { w.lost = true; saveMine(mine); tell('Last Bike Standing lost the live bike count', 'It will keep trying. Check the Bay Wheels app before you leave.'); drawMine(); } return; }
   w.lost = false;
   const l = leg(w.home), near = (s, from, n, what) => s ? `${s.name} has ${plural(n, what)}, ${walkMin(metres(from.pos, s.pos))} min walk from there.` : '';
   if (!l.v) return;

@@ -1,4 +1,4 @@
-"""Build everything the Fogline app reads (app/data/) from public sources.
+"""Build everything the Last Bike Standing app reads (app/data/) from public sources.
 
     python3 scripts/build_app_data.py 202609-lyftbikes-tripdata.csv 202610-baywheels-tripdata.csv 202611-baywheels-tripdata.csv
 

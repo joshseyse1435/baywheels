@@ -1,6 +1,8 @@
 # Bay Wheels
 
-## Fogline (the app)
+## Last Bike Standing (the app)
+
+Live at https://lastbikestanding.vercel.app. Every push to `main` updates it.
 
 `app/` is the full app: a live 3D map of San Francisco's bikes, typical weekday/Saturday/Sunday patterns by the minute,
 moving riders, a trip planner, station and neighborhood pages, scooter complaints and citations, and the city in numbers.

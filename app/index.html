@@ -3,13 +3,13 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Fogline</title>
+<title>Last Bike Standing</title>
 <meta name="description" content="A live map of San Francisco's shared bikes and scooters: where bikes are now, how the city moves hour by hour, and how the companies compare.">
 <meta name="theme-color" content="#0a1c1f">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icon-192.png">
 <link rel="manifest" href="site.webmanifest">
-<meta name="apple-mobile-web-app-title" content="Fogline">
+<meta name="apple-mobile-web-app-title" content="Last Bike">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;700&display=swap" rel="stylesheet">
@@ -19,7 +19,7 @@
 <body>
 <div id="app">
   <header id="top">
-    <div id="brand"><a id="logo" href="#"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M8 27V9m16 18V9M8 13h16M8 19h16M1 24C5 12 7 9 8 9s4 9 8 9 7-9 8-9 3 3 7 15"/></svg>Fogline</a>
+    <div id="brand"><a id="logo" href="#" aria-label="Last Bike Standing"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M8 27V9m16 18V9M8 13h16M8 19h16M1 24C5 12 7 9 8 9s4 9 8 9 7-9 8-9 3 3 7 15"/></svg>Last Bike Standing</a>
     <div id="mode" role="group" aria-label="Show"><button type="button" data-m="trip" aria-pressed="false">Get there</button><button type="button" data-m="bike" aria-pressed="true">Bikes</button><button type="button" data-m="scoot" aria-pressed="false">Scooters</button></div></div>
     <div id="searchbox">
       <input id="q" type="search" placeholder="Station, neighborhood or address" aria-label="Search stations, neighborhoods or an address" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="hits">
@@ -83,7 +83,7 @@
 </div>
 
 <div id="sheet" role="dialog" aria-modal="true" aria-label="Details" hidden></div>
-<noscript>Fogline needs JavaScript to draw the map.</noscript>
+<noscript>Last Bike Standing needs JavaScript to draw the map.</noscript>
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js" integrity="sha384-SYKAG6cglRMN0RVvhNeBY0r3FYKNOJtznwA0v7B5Vp9tr31xAHsZC0DqkQ/pZDmj" crossorigin="anonymous"></script>
 <script type="module" src="js/app.js"></script>
 </body>

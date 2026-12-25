@@ -31,7 +31,7 @@ export function makeStory(app) {
       text: () => `${long(STORM)} brought ${(city.daily.find(x => x[0] === STORM)[2] / 25.4).toFixed(0)} inches of rain. It’s the same evening rush, with ${Math.round((1 - total(STORM) / usual(STORM)) * 100)}% fewer rides that day than a typical Wednesday.`},
     {id: 'scooters', mode: 'scoot', secs: 8, title: 'Every light is a parked scooter',
       text: () => `${app.scooters() ? `${num(app.scooters())} Lime scooters are` : 'Lime’s scooters are'} waiting around the city right now. Orange ones are almost out of battery.`},
-    {id: 'you', mode: 'bike', title: 'Now it’s your turn', text: () => 'Pick the station you use, and Fogline will tell you when to leave before its bikes run out.'},
+    {id: 'you', mode: 'bike', title: 'Now it’s your turn', text: () => 'Pick the station you use, and Last Bike Standing will tell you when to leave before its bikes run out.'},
   ];
   let at = 0, clockAt = 0, waited = 0, paused = false, started = false, wrote = 0;
 
@@ -47,7 +47,7 @@ export function makeStory(app) {
   }
   function go(i, focus) {
     at = Math.max(0, Math.min(SCENES.length - 1, i)); clockAt = waited = 0; started = false;
-    const s = SCENES[at]; history.replaceState(null, '', '#story=' + s.id); document.title = `${s.title} | Fogline`;
+    const s = SCENES[at]; history.replaceState(null, '', '#story=' + s.id); document.title = `${s.title} | Last Bike Standing`;
     app.setMode(s.mode || 'bike');
     if (s.date) { Object.assign(st, {live: false, date: s.date, day: s.date === SAT ? 1 : 0, min: s.from}); loadRides(s.date, S).catch(() => {}); }
     else Object.assign(st, {live: true, date: null}, app.now());

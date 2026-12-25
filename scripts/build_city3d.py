@@ -1,4 +1,4 @@
-"""3D city data for Fogline: python3 -I scripts/build_city3d.py
+"""3D city data for Last Bike Standing: python3 -I scripts/build_city3d.py
 app/data/ground.json  ground height in metres on a grid (AWS Terrain Tiles)
 app/data/towers.json  footprints and heights of San Francisco's taller buildings (OpenStreetMap, ODbL)
 """

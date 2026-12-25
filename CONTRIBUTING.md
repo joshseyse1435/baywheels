@@ -7,7 +7,7 @@ This repo does that on GitHub and keeps the result on the [`recordings`](../../t
 
 1. Fork the repo.
 2. Open the **Actions** tab of your fork, enable workflows, then enable **Record scooters**. GitHub leaves schedules off in forks until you do.
-3. Your fork now saves its own counts to its own `recordings` branch. To make your Fogline read them, change `REPO` in `app/js/scooters.js`.
+3. Your fork now saves its own counts to its own `recordings` branch. To make your copy of the site read them, change `REPO` in `app/js/scooters.js`.
 
 You can also record on your own computer with Node 20 or later. This saves one snapshot, so run it every few minutes:
 

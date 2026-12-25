@@ -154,6 +154,7 @@ h2{font-size:20px;font-weight:700;letter-spacing:-.01em}
 .tale .now{display:flex;align-items:baseline;gap:12px;margin-bottom:8px;font-variant-numeric:tabular-nums}.tale .now b{font-size:26px}.tale .now span{font-size:17px}
 .does{display:flex;gap:8px;margin-top:18px}.does button{min-width:48px;min-height:48px;display:grid;place-items:center;border-radius:6px;border:1px solid #edf3f066;background:#0a1c1f99}.does button:hover{border-color:var(--ink)}.does button:not([aria-label]){padding:0 20px}.does .primary{width:auto;border:0;background:var(--orange)}.does svg{width:24px;fill:currentColor}.does svg.stroke{fill:none;stroke:currentColor;stroke-width:2}
 @media(max-width:1240px){#nearme{display:none}#top{gap:16px}nav{gap:16px}}
+@media(max-width:1120px){#logo{font-size:0;gap:0}#pickname{display:none}nav a[href="#city"]{font-size:0}nav a[href="#city"]::after{content:"Numbers";font-size:16px}}
 @media(max-width:860px){
  #cal{right:8px;left:8px;width:auto;bottom:calc(100% + 6px)}#pickname{display:none}
  #app{grid-template:104px minmax(0,1fr) auto 92px/minmax(0,1fr);grid-template-areas:"top" "stage" "rail" "ribbon"}
