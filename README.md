@@ -43,6 +43,8 @@ real terrain (AWS Terrain Tiles, drawn 1.5x) and OpenStreetMap buildings. `scrip
 **Deploy to Vercel:** import this repo at https://vercel.com/new and press Deploy. `vercel.json` sets the folder and security headers.
 Only `app/` and the `api/` function are served. After that, every push to `main` updates the site.
 
+**Visits:** `js/visits.js` counts page loads with Vercel Web Analytics on the live site only, with everything after `#` removed.
+
 **Links:** `#s=SF-J29` station, `#n=22` neighborhood, `#r=from,to` route, `#trip`, `#scooters`, `#story`, `#city`, `#about`.
 
 **Refresh the data:** download the last three months of ride files, then
