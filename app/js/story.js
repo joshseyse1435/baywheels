@@ -39,7 +39,7 @@ export function makeStory(app) {
   const btn = (k, icon, label) => `<button type="button" data-do="${k}" aria-label="${label}"><svg viewBox="0 0 24 24" aria-hidden="true"${icon === 'back' || icon === 'next' ? ' class="stroke"' : ''}><path d="${ICON[icon]}"/></svg></button>`;
   function draw() {
     const s = SCENES[at], last = at === SCENES.length - 1;
-    box.innerHTML = `<div class="storytop"><div class="bars">${SCENES.map((x, i) => `<button type="button" data-scene="${i}" aria-label="${esc(x.title)}"${i === at ? ' aria-current="step"' : ''}><i style="width:${i < at ? 100 : 0}%"></i></button>`).join('')}</div>
+    box.innerHTML = `<div class="storytop"><div class="progress">${SCENES.map((x, i) => `<button type="button" data-scene="${i}" aria-label="${esc(x.title)}"${i === at ? ' aria-current="step"' : ''}><i style="width:${i < at ? 100 : 0}%"></i></button>`).join('')}</div>
         <button type="button" data-do="link">Copy link</button><button type="button" data-do="skip">${last ? 'Close' : 'Skip'}</button></div>
       <div class="tale">${s.date ? '<p class="now"><b></b><span></span></p>' : ''}<h1>${esc(s.title)}</h1><p class="say" aria-live="polite"></p>
         <div class="does">${last ? '<button type="button" class="primary" data-do="pick">Pick my station</button><button type="button" data-do="skip">Explore the map</button>' : btn('back', 'back', 'Previous scene') + btn('pause', paused ? 'play' : 'pause', paused ? 'Play' : 'Pause') + btn('next', 'next', 'Next scene')}</div></div>`;
@@ -79,7 +79,7 @@ export function makeStory(app) {
         const say = box.querySelector('.say'), t = !s.date || got(s.date) ? s.text() : 'This day’s rides could not load.'; if (say.textContent !== t) say.textContent = t;
         if (s.date) { box.querySelector('.now b').textContent = clock(Math.floor(st.min / 5) * 5); box.querySelector('.now span').textContent = got(s.date) ? `${num(out(s.date, st.min))} riding` : ''; }
       }
-      const bar = box.querySelectorAll('.bars i')[at]; if (bar) bar.style.width = (s.secs ? Math.min(100, clockAt / s.secs * 100) : 100) + '%';
+      const bar = box.querySelectorAll('.progress i')[at]; if (bar) bar.style.width = (s.secs ? Math.min(100, clockAt / s.secs * 100) : 100) + '%';
       if (s.secs && clockAt >= s.secs) go(at + 1);
     }
   };

@@ -16,7 +16,8 @@ const GBFS = 'https://gbfs.lyft.com/gbfs/2.3/bay/en/';
 const COL = {empty: '#ff5a36', low: '#ffc24b', ok: '#54e0b5', full: '#8fb4ff', out: '#ff8a4c', in: '#8fb4ff', even: '#c9d6d2', off: '#5b7475'};
 const LIME = '#b9f26a';
 const SF = [[-122.517, 37.706], [-122.355, 37.835]];
-const wide = () => innerWidth > 860, calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const narrow = matchMedia('(max-width:860px) and (min-height:501px),(max-width:600px)');   // same as the phone layout in style.css
+const wide = () => !narrow.matches, calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const json = (u, o) => fetch(u, o).then(r => { if (!r.ok) throw new Error(r.status); return r.json(); });
 
 const [S, city, hoods, dem, style] = await Promise.all([json('data/stations.json'), json('data/city.json'), json('data/hoods.json'), json('data/ground.json'),
@@ -48,7 +49,7 @@ for (const l of style.layers) {
 seaLevel(maplibregl);
 const ground = groundFrom(dem);
 const HOME = () => scootMode() ? {...map.cameraForBounds(SF, {padding: wide() ? {top: 70, bottom: 30, left: 30, right: 30} : {top: 64, bottom: 10, left: 6, right: 6}, bearing: 0}), pitch: 0, bearing: 0} : VIEW();
-const VIEW = () => ({center: wide() ? [-122.4165, 37.7815] : [-122.422, 37.776], zoom: wide() ? 13 : 11.9, pitch: 64, bearing: 32});
+const VIEW = () => ({center: wide() ? [-122.4165, 37.7815] : [-122.422, 37.776], zoom: !wide() ? 11.9 : innerHeight > 500 ? 13 : 12, pitch: 64, bearing: 32});
 const tilt = p => scootMode() ? 0 : p;
 const map = new maplibregl.Map({container: 'map', style, ...VIEW(), minZoom: 10.5, maxZoom: 18, maxPitch: 78, antialias: true,
   maxBounds: [[-122.75, 37.6], [-122.1, 37.95]], attributionControl: false});
@@ -182,6 +183,7 @@ function flat(on, now) {
   isFlat = on; clearTimeout(flatT);
   const show = v => { for (const l of ['towers', 'b3d', 'relief']) map.setLayoutProperty(l, 'visibility', v ? 'visible' : 'none'); }, dim = o => { for (const l of ['towers', 'b3d']) map.setPaintProperty(l, 'fill-extrusion-opacity', o); };
   $('app').classList.toggle('flat', on);
+  for (const l of ['sc-heat', 'sc-move', 'sc-halo', 'sc-dot']) map.setLayoutProperty(l, 'visibility', on ? 'visible' : 'none');   // the lights can take seconds to clear by themselves
   map.stop();   // end any pinch or drag first: the map library loses its place if the hills change under one
   if (on) {
     map.setTerrain(null); dim(0); map.dragRotate.disable(); map.touchZoomRotate.disableRotation(); map.touchPitch.disable();
@@ -790,7 +792,7 @@ function setMode(m) {
   Object.assign(st, {mode: m, live: true, sel: null, scoot: null, date: null, need: {}, minMiles: 0, reports: false}, sfNow());
   clearTrip(); $('trip').hidden = m !== 'trip'; $('find').hidden = !scootMode(); $('now').hidden = m === 'trip';
   $('app').classList.toggle('tripmode', m === 'trip'); $('rail').classList.remove('open'); $('rail').scrollTop = 0;
-  $('q').placeholder = scootMode() ? 'Neighborhood or address' : 'Station, neighborhood or address';
+  hint();
   document.querySelectorAll('#mode button').forEach(b => b.setAttribute('aria-pressed', b.dataset.m === m));
   flag(); closeCal(); setLines([]); setArcs([]); drawFilters(); refresh(); poll();
   const dive = m === 'scoot' || was === 'scoot'; flat(m === 'scoot');
@@ -799,6 +801,8 @@ function setMode(m) {
 $('mode').onclick = e => { const m = e.target.dataset.m; if (!m || m === st.mode) return; setMode(m); home(); };
 $('tfme').onclick = () => navigator.geolocation?.getCurrentPosition(p => { setEnd('tf', 'My location', [p.coords.longitude, p.coords.latitude]); $('tt').focus(); }, () => toast('Couldn’t get your location. Type an address instead.'));
 $('findme').onclick = () => $('nearme').click();
+function hint() { $('q').placeholder = scootMode() ? 'Neighborhood or address' : innerWidth < 1000 ? 'Station or address' : 'Station, neighborhood or address'; }
+hint(); addEventListener('resize', hint);
 $('grab').onclick = () => $('rail').classList.toggle('open');
 
 const leaveStory = () => { history.replaceState(null, '', location.pathname + location.search); route(); };
